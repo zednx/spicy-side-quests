@@ -117,9 +117,13 @@ end
 ---------------------------------------------------------------------------
 -- Ticking goals off when they're reached
 ---------------------------------------------------------------------------
--- Only a goal seen unfinished this session is ticked off, so unticking a reached goal by
--- hand (or adding one you've already reached) doesn't fight you.
-local below = {}
+-- A reached goal is ticked off, also one that was already reached when it was added. One
+-- you untick by hand while it's still reached is left open (until you drop below it again).
+local keepOpen = {}
+
+function ns:KeepOpen(id, open)
+	keepOpen[id] = open or nil
+end
 
 function ns:CheckGoals()
 	if not self.db then return end
@@ -130,18 +134,20 @@ function ns:CheckGoals()
 			local goal = self:Goal(item)
 			if goal then
 				if goal.have < goal.need then
-					below[id] = true
-				elseif below[id] then
-					below[id] = nil
+					keepOpen[id] = nil
+				elseif not keepOpen[id] then
 					done[#done + 1] = item
 				end
 			end
 		end
 	end
+	local was = self.checkingGoals
+	self.checkingGoals = true -- (SetDone -> Changed mustn't check again)
 	for _, item in ipairs(done) do
 		self:SetDone(item.id, true)
 		self.Print("Side quest complete: " .. ns.Escape(item.text))
 	end
+	self.checkingGoals = was
 	if #done > 0 and PlaySound and SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 then
 		PlaySound(SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01)
 	elseif #done > 0 and PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE then

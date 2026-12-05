@@ -624,6 +624,14 @@ do
 	bags[14047] = 150
 	money = 600 * 10000
 	check("ticked off once reached", ns:CheckGoals() == 2 and cloth.done and gold.done and played == 1)
+	-- unticked by hand while still reached: stays open
+	ns:KeepOpen(cloth.id, true)
+	ns:SetDone(cloth.id, false)
+	check("unticking a reached goal by hand sticks", not cloth.done)
+	-- added when already reached: ticked off straight away
+	local have = ns:AddItem("|Hitem:14047|h[Runecloth]|h x10", "General")
+	check("a goal already reached ticks off when added", have.done)
+	ns:DeleteItem(have.id)
 
 	-- the composer: Gold chip, shift-click linking
 	local win = mainWin
@@ -631,7 +639,7 @@ do
 	win.chips.gold.scripts.OnClick(win.chips.gold)
 	win.textBox:SetText("750")
 	check("Gold chip: Adds line shows the goal", win.preview:GetText():find("Get 750 gold", 1, true)
-		and win.preview:GetText():find("tracks your gold", 1, true) and win.previewBox:IsShown())
+		and win.badge.text:GetText() == "tracks your gold" and win.badge:IsShown() and win.previewBox:IsShown())
 	win.add.scripts.OnClick(win.add)
 	local added
 	for _, it in pairs(ns.db.items) do if it.text == "Get 750 gold" and not it.deleted then added = it end end
@@ -642,7 +650,7 @@ do
 	ns.InsertLink(link)
 	check("shift-click links into the input and picks Item", win.textBox:GetText() == link and win.chips.item.selected)
 	check("Adds line: rarity colour and bags", win.preview:GetText():find("|cffa335eeFelstriker|r", 1, true)
-		and win.preview:GetText():find("tracks your bags", 1, true))
+		and win.badge.text:GetText() == "tracks your bags")
 	win.textBox:SetText("")
 	win.chips.note.scripts.OnClick(win.chips.note)
 	win.textBox.HasFocus = nil

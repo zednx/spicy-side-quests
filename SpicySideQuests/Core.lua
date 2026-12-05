@@ -406,6 +406,13 @@ end
 
 -- UI hooks this to redraw.
 function ns:Changed()
+	-- a goal that's already reached (just added, or edited) ticks itself off
+	if self.CheckGoals and not self.checkingGoals then
+		self.checkingGoals = true
+		local ok, n = pcall(self.CheckGoals, self)
+		self.checkingGoals = false
+		if ok and n and n > 0 then return end -- (ticking it off refreshed already)
+	end
 	if self.Refresh then self:Refresh() end
 end
 

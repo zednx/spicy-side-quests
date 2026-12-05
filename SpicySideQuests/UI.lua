@@ -188,7 +188,10 @@ local function createRow(i)
 	row.check:SetPoint("LEFT", 0, 0)
 	ns.StyleCheck(row.check)
 	row.check:SetScript("OnClick", function(self)
-		if row.item then ns:SetDone(row.item.id, self:GetChecked()) end
+		if row.item then
+			ns:KeepOpen(row.item.id, not self:GetChecked())
+			ns:SetDone(row.item.id, self:GetChecked())
+		end
 	end)
 
 	row.del = makeIconButton(row, "Interface\\Buttons\\UI-StopButton", 14)
@@ -246,6 +249,7 @@ local function createRow(i)
 			if button == "RightButton" then
 				ns:BeginEdit(self.item)
 			else
+				ns:KeepOpen(self.item.id, self.item.done)
 				ns:SetDone(self.item.id, not self.item.done)
 			end
 		end
@@ -342,7 +346,7 @@ local function layoutRow(row, data, rowH, width)
 	local iconsW = hasLoc and 34 or 18
 	local progressW = 0
 	local counted = goal and (goal.kind == "gold" or goal.need > 1)
-	if counted then
+	if goal then
 		local c = item.done and { 0.5, 0.5, 0.5 } or t.header
 		row.progress:SetText(ns.GoalText(goal))
 		row.progress:SetTextColor(c[1], c[2], c[3])
@@ -421,16 +425,28 @@ local function updateMini()
 		if item then
 			local goal = ns:Goal(item)
 			local text = itemText(item.text, item.tags, item.zone, nil, false)
+			local y = -30 - (i - 1) * 18
+			line:ClearAllPoints()
+			line:SetPoint("TOPLEFT", 12, y)
+			line:SetPoint("TOPRIGHT", -8, y)
+			line.progress:Hide()
 			if goal then
 				local t = ns:Theme()
-				text = inlineIcon(goal.icon, 14) .. goalText(item.text, goal) .. text:sub(#escape(item.text) + 1)
-					.. "  " .. hex(t.header) .. ns.GoalText(goal) .. "|r"
+				-- like a quest tracker: icon, name and progress (no tags or place)
+				text = inlineIcon(goal.icon, 14) .. goalText(item.text, goal)
+				line.progress:SetText(ns.GoalText(goal))
+				line.progress:SetTextColor(t.header[1], t.header[2], t.header[3])
+				line.progress:Show()
+				line:ClearAllPoints()
+				line:SetPoint("TOPLEFT", 12, y)
+				line:SetPoint("TOPRIGHT", -(math.ceil(line.progress:GetStringWidth() or 40) + 16), y)
 			end
 			line:SetText(text)
 			line:Show()
 			n = i
 		else
 			line:Hide()
+			line.progress:Hide()
 		end
 	end
 	local more = #items - OVERLAY_LINES
@@ -547,17 +563,34 @@ local function updatePreview()
 	local body = itemText(text, tags, zone, coords, false)
 	local goal = track and ns:Goal({ track = track })
 	local extra = "  " .. t.count .. "in " .. escape(cat) .. "|r"
+	local badge
 	if goal then
 		body = inlineIcon(goal.icon, 14) .. goalText(text, goal) .. body:sub(#escape(text) + 1)
-		local what = goal.kind == "gold" and ("tracks your gold · you have " .. goal.have)
-			or ((goal.need > 1 and ("x" .. goal.need .. " · ") or "") .. "tracks your bags · you have " .. goal.have)
-		extra = "  " .. hex(t.header) .. what .. "|r"
+		extra = (goal.need > 1 and goal.kind == "item") and ("  " .. t.count .. "x" .. goal.need .. "|r") or ""
+		extra = extra .. "  " .. t.count .. "· you have " .. goal.have .. (goal.kind == "gold" and " g" or "") .. "|r"
+		badge = goal.kind == "gold" and "tracks your gold" or "tracks your bags"
 	elseif goalMode == "item" and not editingId then
 		extra = "  " .. t.count .. "· shift-click an item to track it|r"
 	elseif goalMode == "gold" and not editingId then
 		extra = "  " .. t.count .. "· type an amount, e.g. 500|r"
 	end
 	f.previewBox:SetShown(goal ~= nil)
+	if badge then
+		f.badge.text:SetText(badge)
+		f.badge:SetWidth(math.ceil(f.badge.text:GetStringWidth() or 80) + 12)
+		local b = t.fieldBorder or { 0.3, 0.3, 0.3 }
+		f.badge.edge:SetColorTexture(b[1], b[2], b[3], 1)
+		local fl = t.field or { 0, 0, 0, 0.5 }
+		f.badge.fill:SetColorTexture(fl[1], fl[2], fl[3], 1)
+		f.preview:ClearAllPoints()
+		f.preview:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
+		f.preview:SetPoint("RIGHT", f.badge, "LEFT", -6, 0)
+	else
+		f.preview:ClearAllPoints()
+		f.preview:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
+		f.preview:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 12)
+	end
+	f.badge:SetShown(badge ~= nil)
 	if goal then f.previewBox.redraw(f.previewBox) end
 	f.preview:SetText(t.count .. (editingId and "Saves: " or "Adds: ") .. "|r" .. body .. extra)
 end
@@ -729,7 +762,7 @@ function ns:ResetPosition()
 end
 
 -- Places what depends on the theme's title bar height.
-local LIST_BOTTOM = 114
+local LIST_BOTTOM = 122
 local function layoutHeader()
 	local t = ns:Theme()
 	local h = t.headerH
@@ -888,7 +921,7 @@ end
 -- Minimised (overlay): the open side quests over the game world, no frame or checkboxes.
 local function createOverlay()
 	overlay = CreateFrame("Button", "SpicySideQuestsOverlay", UIParent)
-	overlay:SetWidth(240)
+	overlay:SetWidth(290)
 	overlay:SetHeight(60)
 	overlay:SetPoint("TOPLEFT", f, "TOPLEFT")
 	overlay:SetFrameStrata("MEDIUM")
@@ -913,6 +946,11 @@ local function createOverlay()
 		line:SetJustifyH("LEFT")
 		line:SetWordWrap(false)
 		line:SetShadowOffset(1, -1)
+		-- a goal's progress, in a column on the right
+		line.progress = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		line.progress:SetPoint("TOPRIGHT", -8, -30 - (i - 1) * 18)
+		line.progress:SetJustifyH("RIGHT")
+		line.progress:SetShadowOffset(1, -1)
 		overlay.lines[i] = line
 	end
 	overlay.more = overlay:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -1023,6 +1061,18 @@ function ns:CreateUI()
 	end)
 
 	-- Composer (built bottom-up): the "Adds:" line, the hints, then category, input and Add
+	-- "tracks your bags": a small badge at the right of the Adds box
+	f.badge = CreateFrame("Frame", nil, f)
+	f.badge:SetHeight(14)
+	f.badge:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 10)
+	f.badge.edge = f.badge:CreateTexture(nil, "BACKGROUND")
+	f.badge.edge:SetAllPoints()
+	f.badge.fill = f.badge:CreateTexture(nil, "BORDER")
+	f.badge.fill:SetPoint("TOPLEFT", 1, -1)
+	f.badge.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+	f.badge.text = f.badge:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	f.badge.text:SetPoint("CENTER")
+	f.badge:Hide()
 	f.preview = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	f.preview:SetPoint("BOTTOMLEFT", 14, 12)
 	f.preview:SetPoint("BOTTOMRIGHT", -18, 12)
@@ -1064,18 +1114,60 @@ function ns:CreateUI()
 	f.previewBox:SetScript("OnShow", dashes)
 	f.previewBox:Hide()
 
-	f.hints = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	-- Hints: [Shift-click] an item to link it   [#] tag   [@] place   [pin] here
+	f.hints = CreateFrame("Frame", nil, f) -- (the row's left edge; the category box sits on it)
+	f.hints:SetSize(1, 14)
 	f.hints:SetPoint("BOTTOMLEFT", f.preview, "TOPLEFT", 0, 9)
-	f.hints:SetText("|cffd0c4b8#|r tag     |cffd0c4b8@|r place     ")
+	local function keycap(parent, label, iconPath)
+		local k = CreateFrame("Frame", nil, parent)
+		k:SetHeight(14)
+		k.edge = k:CreateTexture(nil, "BACKGROUND")
+		k.edge:SetAllPoints()
+		k.fill = k:CreateTexture(nil, "BORDER")
+		k.fill:SetPoint("TOPLEFT", 1, -1)
+		k.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+		if iconPath then
+			k.icon = k:CreateTexture(nil, "ARTWORK")
+			k.icon:SetTexture(iconPath)
+			k.icon:SetSize(10, 10)
+			k.icon:SetPoint("CENTER")
+			k:SetWidth(16)
+		else
+			k.text = k:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			k.text:SetPoint("CENTER", 0, 0)
+			k.text:SetText(label)
+			k:SetWidth(math.max(14, math.ceil(k.text:GetStringWidth() or 0) + 8))
+		end
+		ns.RegisterStyle(k, function(kk, t)
+			local b, fl = t.fieldBorder or { 0.3, 0.3, 0.3 }, t.field or { 0, 0, 0, 0.5 }
+			kk.edge:SetColorTexture(b[1], b[2], b[3], 1)
+			kk.fill:SetColorTexture(fl[1], fl[2], fl[3], 1)
+		end)
+		return k
+	end
+	local function hintText(after, text, gap)
+		local fs = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		fs:SetPoint("LEFT", after, "RIGHT", gap or 4, 0)
+		fs:SetText(text)
+		return fs
+	end
+	f.keyShift = keycap(f, "Shift-click")
+	f.keyShift:SetPoint("LEFT", f.hints, "LEFT", 0, 0)
+	f.linkHint = hintText(f.keyShift, "an item to link it")
+	f.keyTag = keycap(f, "#")
+	f.keyTag:SetPoint("LEFT", f.linkHint, "RIGHT", 8, 0)
+	local tagHint = hintText(f.keyTag, "tag")
+	f.keyPlace = keycap(f, "@")
+	f.keyPlace:SetPoint("LEFT", tagHint, "RIGHT", 8, 0)
+	local placeHint = hintText(f.keyPlace, "place")
 	f.here = CreateFrame("Button", nil, f)
 	f.here:SetSize(48, 14)
-	f.here:SetPoint("LEFT", f.hints, "RIGHT", 0, 0)
-	f.here.icon = f.here:CreateTexture(nil, "ARTWORK")
-	f.here.icon:SetTexture(PIN)
-	f.here.icon:SetSize(12, 12)
-	f.here.icon:SetPoint("LEFT")
+	f.here:SetPoint("LEFT", placeHint, "RIGHT", 8, 0)
+	f.here.cap = keycap(f.here, nil, PIN)
+	f.here.cap:SetPoint("LEFT")
+	f.here.icon = f.here.cap.icon
 	f.here.text = f.here:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	f.here.text:SetPoint("LEFT", f.here.icon, "RIGHT", 3, 0)
+	f.here.text:SetPoint("LEFT", f.here.cap, "RIGHT", 4, 0)
 	f.here.text:SetText("here")
 	f.here:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	f.here:SetScript("OnClick", function()
@@ -1089,13 +1181,13 @@ function ns:CreateUI()
 		GameTooltip:Show()
 	end)
 	f.here:SetScript("OnLeave", GameTooltip_Hide)
-	f.linkHint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	f.linkHint:SetPoint("LEFT", f.here, "RIGHT", 8, 0)
-	f.linkHint:SetText("|cffd0c4b8Shift-click|r an item to link it")
 
 	f.catBox = makeEditBox(f, "Category", 60, 26)
 	f.catBox:SetWidth(96)
-	f.catBox:SetPoint("BOTTOMLEFT", f.hints, "TOPLEFT", 5, 8)
+	-- the input row sits on one line with the Add button; the hints hang under it
+	f.catBox:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 19, 53)
+	f.hints:ClearAllPoints()
+	f.hints:SetPoint("TOPLEFT", f.catBox, "BOTTOMLEFT", -5, -6)
 	f.catBox:SetText(s.lastCategory or ns.DEFAULT_CATEGORY)
 	f.catBox:SetTextInsets(0, 16, 0, 0)
 	f.catBox:SetScript("OnTabPressed", completeCategory)
@@ -1129,6 +1221,10 @@ function ns:CreateUI()
 	f.textBox:SetPoint("LEFT", f.catBox, "RIGHT", 12, 0)
 	f.textBox:SetPoint("RIGHT", f.add, "LEFT", -6, 0)
 	f.textBox:SetScript("OnEnterPressed", submit)
+	-- typing goes here, not to your keybinds, while the box has focus
+	f.textBox:EnableKeyboard(true)
+	if f.textBox.SetPropagateKeyboardInput then f.textBox:SetPropagateKeyboardInput(false) end
+	f.textBox:HookScript("OnMouseDown", function(self) self:SetFocus() end)
 	f.textBox:SetScript("OnEscapePressed", function(self)
 		if editingId then endEdit() end
 		self:ClearFocus()
@@ -1161,7 +1257,7 @@ function ns:CreateUI()
 		if prevChip then
 			b:SetPoint("LEFT", prevChip, "RIGHT", 4, 0)
 		else
-			b:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5, 7)
+			b:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5, 8)
 		end
 		b:SetScript("OnClick", function()
 			setGoalMode(m.key)
