@@ -6,3 +6,8 @@ obsidian-plugin/main.js
 # Desktop app build output
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# UI preview: WoW's fonts (commercial, local only), cache and screenshots
+tools/preview/fonts/
+tools/preview/.cache/
+tools/preview/shots/

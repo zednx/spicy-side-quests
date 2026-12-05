@@ -161,7 +161,7 @@ check("parse coords only", loc.here and loc.x == 45 and loc.y == 60)
 fire("ADDON_LOADED", ADDON)
 check("db created", type(SpicySideQuestsDB) == "table" and SpicySideQuestsDB.categories[1] == "General")
 fire("PLAYER_LOGIN")
-local mainWin, mainIcon = SpicySideQuestsFrame, SpicySideQuestsMini -- later tests build more windows
+local mainWin, mainIcon, mainOverlay = SpicySideQuestsFrame, SpicySideQuestsMini, SpicySideQuestsOverlay -- later tests build more windows
 
 -- Add via slash command
 SlashCmdList.SPICYSIDEQUESTS("add Farm Arcanite #farming @here")
@@ -256,7 +256,7 @@ SlashCmdList.SPICYSIDEQUESTS("help")
 check("help printed", #printed > 0)
 
 -- Themes switch both ways without errors
-check("default theme", ns:Theme().name == "Classic")
+check("default theme", ns:Theme().name == "Spicy" and ns:Theme().flat)
 db.settings.theme = "modern"
 ns:ApplySettings()
 ns:ApplyTheme()
@@ -265,7 +265,7 @@ db.settings.theme = "classic"
 ns:ApplySettings()
 check("back to classic", not ns:IsModern())
 db.settings.theme = "bogus"
-check("unknown theme falls back", ns:Theme().name == "Classic")
+check("unknown theme falls back", ns:Theme().name == "Spicy")
 check("slash commands", SLASH_SPICYSIDEQUESTS1 == "/spicy" and SLASH_SPICYSIDEQUESTS2 == "/ssq")
 
 -- Long side quests wrap onto extra lines (and don't when wrapping is off)
@@ -470,6 +470,96 @@ do
 	ns:CheckZoneReminders()
 	check("matches by map ID", said("From Obsidian"))
 	GetRealZoneText, GetSubZoneText = oldZone, nil
+end
+
+-- 0.5.0: the Spicy look and the view choice
+do
+	local fresh = ns:InitDB({})
+	check("new players get the Spicy theme", fresh.settings.theme == "spicy" and fresh.settings.view == "all")
+	local old = ns:InitDB({ settings = { theme = "classic", showDone = false } })
+	check("players on the old default move to Spicy once", old.settings.theme == "spicy" and old.settings.spicyShown)
+	check("hidden completed becomes the Open view", old.settings.view == "open")
+	old.settings.theme = "classic"
+	ns:InitDB(old)
+	check("choosing Classic again sticks", old.settings.theme == "classic")
+	local modern = ns:InitDB({ settings = { theme = "modern" } })
+	check("Modern players keep Modern", modern.settings.theme == "modern")
+	ns:InitDB(SpicySideQuestsDB)
+end
+
+-- The list's Open / All / Done choice
+do
+	local a = ns:AddItem("View open one", "Views")
+	local b = ns:AddItem("View done one", "Views")
+	ns:SetDone(b.id, true)
+	local function has(view, item)
+		for _, r in ipairs(ns:BuildRows("view", view)) do
+			if r.item == item then return true end
+		end
+	end
+	check("Open shows only open", has("open", a) and not has("open", b))
+	check("Done shows only completed", has("done", b) and not has("done", a))
+	check("All shows both", has("all", a) and has("all", b))
+	check("booleans still work", has(true, b) and not has(false, b))
+	local empty = ns:AddItem("Nothing done here", "Only open")
+	local cats = {}
+	for _, r in ipairs(ns:BuildRows("", "done")) do if r.header then cats[r.header] = true end end
+	check("Done skips categories with nothing completed", not cats["Only open"] and cats.Views)
+	local win = mainWin
+	ns:ToggleUI(true)
+	ns:SetMinimized(false)
+	win.views.done.scripts.OnClick(win.views.done)
+	check("the Done button picks Done", ns.db.settings.view == "done" and win.views.done.selected and not win.views.all.selected)
+	win.views.open.scripts.OnClick(win.views.open)
+	check("the Open button picks Open", ns.db.settings.view == "open" and ns.db.settings.showDone == false)
+	win.views.all.scripts.OnClick(win.views.all)
+	ns:DeleteItem(a.id); ns:DeleteItem(b.id); ns:DeleteItem(empty.id)
+end
+
+-- The composer: the "Adds:" line, the Add button and the category list
+do
+	local win = mainWin
+	win.catBox:SetText("Gold")
+	win.textBox:SetText("Get 500 gold #strat @Tanaris")
+	local line = win.preview:GetText()
+	check("Adds line shows the parsed side quest", line:find("Adds:", 1, true) and line:find("#strat", 1, true)
+		and line:find("Tanaris", 1, true) and line:find("in Gold", 1, true))
+	win.add.scripts.OnClick(win.add)
+	local added
+	for _, it in pairs(ns.db.items) do if it.text == "Get 500 gold" and not it.deleted then added = it end end
+	check("Add button adds it", added and added.category == "Gold" and added.zone == "Tanaris")
+	check("and clears the input", win.textBox:GetText() == "" and win.preview:GetText():find("Enter adds it to Gold", 1, true))
+	win.textBox:SetText("Evil |Hitem:1|h[x]|h")
+	check("Adds line escapes pipes", win.preview:GetText():find("||Hitem", 1, true))
+	win.textBox:SetText("")
+	win.catList.Toggle()
+	check("category list opens", win.catList:IsShown())
+	local pick
+	for _, r in ipairs(win.catList.rows) do if r.cat == "General" then pick = r end end
+	pick.scripts.OnClick(pick)
+	check("picking a category fills the box and closes", win.catBox:GetText() == "General" and not win.catList:IsShown())
+	ns:BeginEdit(added)
+	check("editing says Save", win.add:GetText() == "Save" and win.preview:GetText():find("Saves:", 1, true))
+	win.textBox.scripts.OnEscapePressed(win.textBox)
+	check("Esc leaves editing", win.add:GetText() == "Add")
+	ns:DeleteItem(added.id)
+end
+
+-- Minimise as the overlay: open side quests over the game world
+do
+	local win, icon, ov = mainWin, mainIcon, mainOverlay
+	ns:ToggleUI(true)
+	ns.db.settings.minStyle = "overlay"
+	ns:SetMinimized(true)
+	check("overlay shows instead of the chilli", ov:IsShown() and not icon:IsShown() and not win:IsShown())
+	local first = ov.lines[1]:GetText()
+	check("overlay lists open side quests", first ~= "" and ov.lines[1]:IsShown())
+	ov.scripts.OnClick(ov)
+	check("clicking the overlay opens the window", win:IsShown() and not ov:IsShown())
+	ns.db.settings.minStyle = "chilli"
+	ns:SetMinimized(true)
+	check("chilli shows its count", icon:IsShown() and tonumber(icon.count:GetText()) ~= nil)
+	ns:SetMinimized(false)
 end
 
 print = _G.print

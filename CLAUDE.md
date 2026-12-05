@@ -11,7 +11,10 @@ A WoW Forever addon (in-game side quest/todo list) with optional markdown sync, 
 | `companion/powershell/` | PowerShell edition of the CLI: must behave the same as the Node one and share config/state files. |
 | `desktop/` | Windows desktop app (Tauri 2: Rust file commands in `src-tauri/`, web UI in `src/` bundled with esbuild). Uses the engine through the `Fsys` interface in `companion/src/engine.ts`. |
 | `obsidian-plugin/` | Obsidian plugin. Bundles the engine from `companion/src` with esbuild. Its manifest is `manifest.json` at the repo root. |
+| `tools/preview/` | The window outside the game (see its README): `node tools/preview/shot.js <screen> [out.png] [--crop=x,y,w,h]` (screens: `main`, `typing`, `categories`, `chilli`, `overlay`, `settings`, add `:classic`/`:modern`) and `node tools/preview/serve.js` (localhost:5174). `scene.lua` runs the real addon with sample side quests in `fakewow.lua` (taken from Spicy Kill Streaks' smoke test, it records how things are drawn); `render.js` lays it out in Chromium. `tools/preview/fonts/` (WoW's Friz, local only) is git-ignored: never commit it. **Use it to check a UI change and to send the user screenshots.** |
 | `scripts/` | `bump-version.sh`, `check-version.sh`, `check-release.sh`, `curseforge-upload.sh`. |
+
+Themes live in `SpicySideQuests/Theme.lua`: `spicy` (default, Spicy Kill Streaks' look: Bangers from `Media/Fonts`), `classic` and `modern`. Widgets register a style function and are restyled live; its third argument is `t.flat` (our flat controls, Spicy and Modern).
 
 ## Tests (run before pushing)
 

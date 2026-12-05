@@ -1,7 +1,7 @@
 -- Spicy Side Quests: data model, persistence and slash commands.
 -- Works fully standalone; the companion app only feeds Inbox.lua.
 local ADDON, ns = ...
-ns.VERSION = "0.4.0"
+ns.VERSION = "0.5.0"
 ns.DEFAULT_CATEGORY = "General"
 ns.TOMBSTONE_DAYS = 30
 
@@ -10,17 +10,19 @@ ns.DEFAULT_SETTINGS = {
 	alpha = 1.0,         -- whole window opacity
 	fontSize = 13,
 	locked = false,
-	showDone = true,
+	showDone = true,     -- (older setting: the list's view is now `view`)
+	view = nil,          -- "open" | "all" | "done" (set from showDone on first load)
 	wrap = true,         -- long side quests wrap onto extra lines
 	hideInCombat = false,
 	zoneReminders = true, -- list a zone's side quests in chat when you arrive
 	reminderSound = "whisper", -- and play this sound (see ns.REMINDER_SOUNDS; "none" = silent)
 	shown = true,
-	minimized = false,   -- shrunk down to the chilli icon
+	minimized = false,   -- shrunk down to the chilli icon (or the overlay)
+	minStyle = "chilli", -- what minimise shows: "chilli" (icon with a count) | "overlay" (see-through list)
 	width = 320,
 	height = 400,
 	point = nil,         -- { point, relPoint, x, y }
-	theme = "classic",   -- "classic" | "modern"
+	theme = "spicy",     -- "spicy" | "classic" | "modern"
 	lastCategory = "General",
 	collapsed = {},      -- [category] = true
 }
@@ -257,7 +259,9 @@ local function matches(item, terms)
 end
 
 -- Returns a flat list of rows: { header = category, count, total } and { item = item }.
-function ns:BuildRows(filter, showDone)
+-- view: "open", "all" or "done" (true/false for all/open still work).
+function ns:BuildRows(filter, view)
+	if view == true then view = "all" elseif view == false or view == nil then view = "open" end
 	local terms = {}
 	for term in (filter or ""):lower():gmatch("%S+") do
 		terms[#terms + 1] = term
@@ -274,7 +278,7 @@ function ns:BuildRows(filter, showDone)
 			end
 			list.total = list.total + 1
 			if not item.done then list.open = list.open + 1 end
-			if showDone or not item.done then
+			if view == "all" or (view == "done") == (item.done and true or false) then
 				list[#list + 1] = item
 			end
 		end
@@ -283,7 +287,7 @@ function ns:BuildRows(filter, showDone)
 	local rows = {}
 	for _, cat in ipairs(self.db.categories) do
 		local list = byCat[cat]
-		if list then
+		if list and (view ~= "done" or #list > 0) then
 			rows[#rows + 1] = { header = cat, open = list.open, total = list.total }
 			if not self.db.settings.collapsed[cat] then
 				-- open items first, completed at the bottom
@@ -374,7 +378,18 @@ function ns:InitDB(saved)
 	db.categories = db.categories or {}
 	db.settings = db.settings or {}
 	if type(db.settings.reminderSound) ~= "string" then db.settings.reminderSound = nil end -- was on/off
+	local fresh = db.settings.theme == nil
 	copyDefaults(db.settings, self.DEFAULT_SETTINGS)
+	-- 0.5.0: the Spicy look is the new default; players still on the old default get it once
+	if not db.settings.spicyShown then
+		db.settings.spicyShown = true
+		if not fresh and db.settings.theme == "classic" then db.settings.theme = "spicy" end
+	end
+	local v = db.settings.view
+	if v ~= "open" and v ~= "all" and v ~= "done" then
+		db.settings.view = db.settings.showDone == false and "open" or "all"
+	end
+	if db.settings.minStyle ~= "overlay" then db.settings.minStyle = "chilli" end
 	self.db = db
 	self:EnsureCategory(self.DEFAULT_CATEGORY)
 	return db

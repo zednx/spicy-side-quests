@@ -49,11 +49,14 @@ Works entirely in-game. If you like keeping notes outside the game, **optional**
 - **Categories**: group side quests under headers like *Professions*, *Dungeons* or *Gold*. Click a header to collapse it.
 - **Tags**: add `#farming` or `#group` and filter the list by tag or text.
 - **Locations and waypoints**: attach your current position with one click, or type a zone and coordinates. Click the map icon to set a waypoint (uses **TomTom** if installed, otherwise the built-in map pin).
-- **Two themes**:
+- **Three themes**:
+  - **Spicy** (default): the same look as Spicy Kill Streaks
   - **Classic**: the familiar Blizzard look
   - **Modern**: flat and minimal, fits UIs like Daylight or ElvUI
+- **Open / All / Done**: show what's left, everything, or what you've finished.
+- **Easy input**: pick a category from a list, see exactly what will be added before you press Enter.
 - **Zone reminders**: arrive in a zone or town with open side quests (e.g. `@Stormwind City`) and they're listed in chat, with a sound you pick (built-in, any **SharedMedia** sound, or none).
-- **Minimise**: shrink the window to a small chilli icon; click it to open it again.
+- **Minimise**: shrink the window to a chilli showing how many side quests are open, or to a see-through overlay that lists them over the game world like a quest tracker.
 - **Adjustable**: background and window opacity, font size, wrap long side quests, lock position, hide completed, hide in combat.
 - **Lightweight**: no libraries, no dependencies, no ads, nothing phoning home.
 
@@ -81,7 +84,7 @@ Loot chest @52.1, 41.3
 - `@here`: your current zone and coordinates (or click the map button next to the input)
 - `@Zone Name x, y`: a specific zone and coordinates
 
-**Click** to complete, **right-click** to edit, hover and click the **X** to delete. Press **Tab** in the category box to cycle through existing categories.
+**Click** to complete, **right-click** to edit, hover and click the **X** to delete. Click the arrow in the category box to pick a category, or type a new one (**Tab** cycles through existing ones).
 
 ## Zone reminders
 

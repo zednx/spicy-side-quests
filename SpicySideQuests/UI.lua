@@ -1,7 +1,7 @@
--- Main todo window.
+-- Main todo window, and what minimise shows (the chilli with a count, or the overlay).
 local _, ns = ...
 
-local f, list, mini
+local f, list, mini, overlay
 local built = false -- true once CreateUI has made every part of the window
 local rows = {}
 local offset = 0
@@ -12,13 +12,44 @@ local headerFont = CreateFont("SpicySideQuestsHeaderFont")
 rowFont:CopyFontObject(GameFontHighlight)
 headerFont:CopyFontObject(GameFontNormal)
 
-local TAG_COLOR = "|cff66bbff"
 local DONE_COLOR = "|cff808080"
-local LOC_COLOR = "|cffffd100"
+local MUTED = "|cffa89c8f"
+local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local PIN = "Interface\\Icons\\INV_Misc_Map_01"
+local PLACEHOLDER = "New side quest...  #tag  @place"
+local OVERLAY_LINES = 8 -- open side quests the overlay lists
 
 local function S() return ns.db.settings end
 
 local escape = ns.Escape
+
+local function hex(c)
+	return string.format("|cff%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
+-- Open side quests in list order (categories in order, items in order).
+local function openItems()
+	local out, byCat = {}, {}
+	for _, id in ipairs(ns.db.order) do
+		local item = ns.db.items[id]
+		if item and not item.deleted and not item.done then
+			byCat[item.category] = byCat[item.category] or {}
+			table.insert(byCat[item.category], item)
+		end
+	end
+	for _, cat in ipairs(ns.db.categories) do
+		for _, item in ipairs(byCat[cat] or {}) do out[#out + 1] = item end
+	end
+	return out
+end
+
+local function countOpen()
+	local open = 0
+	for _, item in pairs(ns.db.items) do
+		if not item.deleted and not item.done then open = open + 1 end
+	end
+	return open
+end
 
 ---------------------------------------------------------------------------
 -- Small widget helpers
@@ -26,6 +57,9 @@ local escape = ns.Escape
 local function addPlaceholder(box, text)
 	local ph = box:CreateFontString(nil, "ARTWORK", "GameFontDisable")
 	ph:SetPoint("LEFT", 2, 0)
+	ph:SetPoint("RIGHT", -2, 0)
+	ph:SetJustifyH("LEFT")
+	ph:SetWordWrap(false)
 	ph:SetText(text)
 	box.placeholder = ph
 	local function update()
@@ -38,9 +72,9 @@ local function addPlaceholder(box, text)
 	update()
 end
 
-local function makeEditBox(parent, placeholder, maxLetters)
+local function makeEditBox(parent, placeholder, maxLetters, height)
 	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-	box:SetHeight(20)
+	box:SetHeight(height or 20)
 	box:SetAutoFocus(false)
 	box:SetMaxLetters(maxLetters or 200)
 	box:SetFontObject(ChatFontNormal)
@@ -50,9 +84,10 @@ local function makeEditBox(parent, placeholder, maxLetters)
 	return box
 end
 
-local function makeIconButton(parent, texture, size, tooltip)
+local function makeIconButton(parent, texture, size, tooltip, boxed)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(size, size)
+	b.iconSize = size
 	b:SetNormalTexture(texture)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	if tooltip then
@@ -63,8 +98,31 @@ local function makeIconButton(parent, texture, size, tooltip)
 		end)
 		b:SetScript("OnLeave", GameTooltip_Hide)
 	end
-	ns.StyleIcon(b)
+	ns.StyleIcon(b, boxed)
 	return b
+end
+
+local function makeButton(parent, label, width, height, primary)
+	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(width, height)
+	b:SetText(label)
+	ns.StyleButton(b, primary)
+	return b
+end
+
+-- The text a row shows for a side quest (also the overlay and the "Adds:" line).
+local function itemText(text, tags, zone, coords, done)
+	local t = ns:Theme()
+	local out = escape(text)
+	if tags and #tags > 0 then
+		out = out .. " " .. (done and "" or t.tag) .. "#" .. escape(table.concat(tags, " #")) .. (done and "" or "|r")
+	end
+	if zone and not done then
+		out = out .. " " .. t.loc .. t.locPrefix .. escape(zone) .. "|r"
+	elseif coords and not done and t.locPrefix ~= "" then
+		out = out .. " " .. t.loc .. "@" .. coords .. "|r"
+	end
+	return out
 end
 
 ---------------------------------------------------------------------------
@@ -114,7 +172,7 @@ local function createRow(i)
 	end)
 	row.del:SetScript("OnLeave", function() rowLeave(row) end)
 
-	row.loc = makeIconButton(row, "Interface\\Icons\\INV_Misc_Map_01", 14)
+	row.loc = makeIconButton(row, PIN, 14)
 	row.loc:SetPoint("RIGHT", row.del, "LEFT", -2, 0)
 	row.loc:SetScript("OnClick", function()
 		if row.item then ns:SetWaypoint(row.item) end
@@ -123,8 +181,19 @@ local function createRow(i)
 	row.loc:SetScript("OnLeave", function() rowLeave(row) end)
 
 	row.label = row:CreateFontString(nil, "ARTWORK")
+	row.label:SetFontObject(rowFont)
 	row.label:SetJustifyH("LEFT")
 	row.label:SetWordWrap(false)
+
+	-- headers: an arrow, the name, the count on the right
+	row.arrow = row:CreateTexture(nil, "ARTWORK")
+	row.arrow:SetTexture(ARROW)
+	row.arrow:SetSize(10, 10)
+	row.count = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	row.count:SetPoint("RIGHT", -4, 0)
+	-- completed side quests are struck through
+	row.strike = row:CreateTexture(nil, "OVERLAY")
+	row.strike:SetHeight(1)
 
 	row:SetScript("OnClick", function(self, button)
 		if self.header then
@@ -164,25 +233,36 @@ end
 -- Lays out one row and returns its height. Items wrap onto extra lines when the
 -- "wrap" setting is on (checkbox and icons stay on the first line).
 local function layoutRow(row, data, rowH, width)
+	local t = ns:Theme()
 	row.item, row.header = data.item, data.header
 	row.label:ClearAllPoints()
+	row.strike:Hide()
 
 	if data.header then
 		row:SetHeight(rowH)
 		row.check:Hide()
 		row.loc:Hide()
 		row.del:Hide()
+		local collapsed = S().collapsed[data.header]
+		row.arrow:ClearAllPoints()
+		row.arrow:SetPoint("LEFT", 2, 0)
+		row.arrow:SetRotation(collapsed and 0 or -math.pi / 2) -- right when collapsed, down when open
+		row.arrow:SetVertexColor(t.header[1], t.header[2], t.header[3], 1)
+		row.arrow:Show()
 		row.label:SetFontObject(headerFont)
 		row.label:SetWordWrap(false)
 		row.label:SetWidth(0)
-		row.label:SetPoint("LEFT", 2, 0)
-		row.label:SetPoint("RIGHT", -2, 0)
-		local collapsed = S().collapsed[data.header]
-		row.label:SetText(string.format("%s %s  |cff999999%d/%d|r",
-			collapsed and "+" or "-", escape(data.header), data.open, data.total))
+		row.label:SetPoint("LEFT", row.arrow, "RIGHT", 4, 0)
+		row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+		local name = escape(data.header)
+		row.label:SetText(t.upper and name:upper() or name)
+		row.count:SetText(t.count .. data.open .. "/" .. data.total .. "|r")
+		row.count:Show()
 		return rowH
 	end
 
+	row.arrow:Hide()
+	row.count:Hide()
 	local s = S()
 	local item = data.item
 	local box = rowH - 2
@@ -204,32 +284,74 @@ local function layoutRow(row, data, rowH, width)
 	row.label:SetFontObject(rowFont)
 	row.label:SetWordWrap(wrap)
 	if row.label.SetNonSpaceWrap then row.label:SetNonSpaceWrap(wrap) end
-	row.label:SetPoint("TOPLEFT", row.check, "TOPRIGHT", 2, -math.max(0, math.floor((box - s.fontSize) / 2)))
+	row.label:SetPoint("TOPLEFT", row.check, "TOPRIGHT", 4, -math.max(0, math.floor((box - s.fontSize) / 2)))
 	local iconsW = hasLoc and 34 or 18
-	row.label:SetWidth(math.max(40, width - box - 2 - iconsW - 6))
+	local labelW = math.max(40, width - box - 4 - iconsW - 6)
+	row.label:SetWidth(labelW)
 
-	local text = escape(item.text)
-	local tags = ""
-	if item.tags and #item.tags > 0 then
-		tags = " " .. (item.done and "" or TAG_COLOR) .. "#" .. escape(table.concat(item.tags, " #")) .. (item.done and "" or "|r")
-	end
-	local zone = ""
-	if item.zone and not item.done then
-		zone = " " .. LOC_COLOR .. escape(item.zone) .. "|r"
-	end
-	if item.done then
-		row.label:SetText(DONE_COLOR .. text .. tags .. "|r")
-	else
-		row.label:SetText(text .. tags .. zone)
-	end
+	local coords = item.x and item.y and string.format("%.1f, %.1f", item.x, item.y) or nil
+	local text = itemText(item.text, item.tags, item.zone, coords, item.done)
+	row.label:SetText(item.done and (DONE_COLOR .. text .. "|r") or text)
 
 	local h = rowH
+	local lines = 1
 	if wrap then
 		local textH = row.label:GetStringHeight() or 0
 		h = math.max(rowH, math.ceil(textH + (rowH - s.fontSize)))
+		lines = math.floor(textH / s.fontSize + 0.3)
+	end
+	-- strike through a completed one-line side quest
+	if item.done and lines <= 1 then
+		local w = math.min(row.label:GetStringWidth() or 0, labelW)
+		if w > 0 then
+			row.strike:ClearAllPoints()
+			row.strike:SetPoint("LEFT", row.label, "TOPLEFT", 0, -math.floor(s.fontSize / 2 + 0.5))
+			row.strike:SetWidth(w)
+			row.strike:SetColorTexture(0.5, 0.5, 0.5, 0.9)
+			row.strike:Show()
+		end
 	end
 	row:SetHeight(h)
 	return h
+end
+
+---------------------------------------------------------------------------
+-- Minimised: the chilli (with a count) or the overlay
+---------------------------------------------------------------------------
+local function updateMini()
+	if not mini then return end
+	local open = countOpen()
+	mini.count:SetText(open > 99 and "99+" or tostring(open))
+	mini.badge:SetShown(open > 0)
+	mini.count:SetShown(open > 0)
+	if not overlay:IsShown() then return end
+
+	local items = openItems()
+	local n = 0
+	for i = 1, OVERLAY_LINES do
+		local line = overlay.lines[i]
+		local item = items[i]
+		if item then
+			line:SetText(itemText(item.text, item.tags, item.zone, nil, false))
+			line:Show()
+			n = i
+		else
+			line:Hide()
+		end
+	end
+	local more = #items - OVERLAY_LINES
+	local y = -30 - n * 18
+	overlay.more:ClearAllPoints()
+	overlay.more:SetPoint("TOPLEFT", 12, y)
+	if more > 0 then
+		overlay.more:SetText(MUTED .. "+" .. more .. " more|r")
+	elseif #items == 0 then
+		overlay.more:SetText(MUTED .. "Nothing open. Nice!|r")
+	end
+	overlay.more:SetShown(more > 0 or #items == 0)
+	if more > 0 or #items == 0 then y = y - 16 end
+	overlay:SetHeight(-y + 6)
+	overlay.title:SetText("SPICY " .. hex(ns:Theme().accent) .. "SIDE QUESTS|r")
 end
 
 ---------------------------------------------------------------------------
@@ -237,11 +359,27 @@ end
 ---------------------------------------------------------------------------
 local atEnd = true
 
+local function updateTitle()
+	local t = ns:Theme()
+	f.title:ClearAllPoints()
+	if t.logo then
+		f.title:SetText("SPICY " .. hex(t.accent) .. "SIDE QUESTS|r")
+		f.title:SetPoint("LEFT", f.icon, "RIGHT", 5, -1)
+	else
+		f.title:SetText("Spicy Side Quests")
+		f.title:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
+	end
+	local open = countOpen()
+	f.openCount:SetText(t.count .. (t.logo and (open .. " open") or ("(" .. open .. ")")) .. "|r")
+end
+
 function ns:Refresh()
 	-- Other addons (UI skins) can resize the window while it's still being built.
-	if not built or not f:IsShown() then return end
+	if not built then return end
+	updateMini()
+	if not f:IsShown() then return end
 	local s = S()
-	local data = self:BuildRows(filterText, s.showDone)
+	local data = self:BuildRows(filterText, s.view)
 	local rowH = s.fontSize + 8
 	local listH, width = list:GetHeight() or 0, list:GetWidth() or 0
 	offset = math.max(0, math.min(offset, #data - 1))
@@ -263,11 +401,7 @@ function ns:Refresh()
 	for i = shown + 1, #rows do rows[i]:Hide() end
 	atEnd = offset + shown >= #data
 
-	local open = 0
-	for _, item in pairs(self.db.items) do
-		if not item.deleted and not item.done then open = open + 1 end
-	end
-	f.title:SetText("Spicy Side Quests |cff999999(" .. open .. ")|r")
+	updateTitle()
 
 	if offset > 0 or not atEnd then
 		f.scrollInfo:SetText(string.format("%d-%d / %d", offset + 1, offset + shown, #data))
@@ -275,17 +409,53 @@ function ns:Refresh()
 	else
 		f.scrollInfo:Hide()
 	end
+	if #data == 0 then
+		local empty = {
+			open = "Nothing open.\nType below or use /ssq add",
+			done = "Nothing completed yet.",
+			all = "No side quests yet.\nType below or use /ssq add",
+		}
+		f.empty:SetText(filterText ~= "" and "Nothing matches." or empty[s.view] or empty.all)
+	end
 	f.empty:SetShown(#data == 0)
+	local restyle = false
+	for key, b in pairs(f.views) do
+		local sel = key == s.view
+		if b.selected ~= sel then b.selected, restyle = sel, true end
+	end
+	if restyle then ns:ApplyTheme() end
 end
 
 ---------------------------------------------------------------------------
 -- Editing
 ---------------------------------------------------------------------------
+-- The "Adds:" line under the input: what Enter will add, parsed.
+local function updatePreview()
+	if not built then return end
+	local t = ns:Theme()
+	local raw = ns.trim(f.textBox:GetText())
+	local cat = ns.trim(f.catBox:GetText())
+	if cat == "" then cat = ns.DEFAULT_CATEGORY end
+	if raw == "" then
+		f.preview:SetText(t.count .. (editingId and "Editing: Enter saves, Esc cancels"
+			or ("Enter adds it to " .. escape(cat))) .. "|r")
+		return
+	end
+	local text, tags, loc = ns.ParseInput(raw)
+	if text == "" then text = "..." end
+	local zone = loc and (loc.zone or (loc.here and "here")) or nil
+	local coords = loc and loc.x and string.format("%.1f, %.1f", loc.x, loc.y) or nil
+	f.preview:SetText(t.count .. (editingId and "Saves: " or "Adds: ") .. "|r" ..
+		itemText(text, tags, zone, coords, false) .. "  " .. t.count .. "in " .. escape(cat) .. "|r")
+end
+
 local function endEdit()
 	editingId = nil
-	f.textBox.placeholder:SetText("New side quest... #tag @here")
+	f.textBox.placeholder:SetText(PLACEHOLDER)
 	f.textBox:SetText("")
 	f.textBox:UpdatePlaceholder()
+	f.add:SetText("Add")
+	updatePreview()
 end
 
 function ns:BeginEdit(item)
@@ -293,8 +463,10 @@ function ns:BeginEdit(item)
 	f.catBox:SetText(item.category)
 	f.textBox:SetText(ns.FormatInput(item))
 	f.textBox.placeholder:SetText("Editing...")
+	f.add:SetText("Save")
 	f.textBox:SetFocus()
 	f.textBox:SetCursorPosition(#f.textBox:GetText())
+	updatePreview()
 end
 
 local function submit()
@@ -315,6 +487,7 @@ local function submit()
 		ns:AddItem(text, cat)
 		f.textBox:SetText("")
 	end
+	updatePreview()
 end
 
 -- Tab in the category box cycles through matching existing categories.
@@ -332,6 +505,72 @@ local function completeCategory(box)
 	box.completing = true
 	box:SetText(matchesList[box.tabIndex])
 	box.completing = false
+end
+
+-- The category box's list: every category, opening upwards (the box is at the bottom).
+local CAT_ROWS = 8
+local function createCategoryList()
+	local cl = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	cl:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5, 3)
+	cl:SetWidth(170)
+	cl:SetFrameStrata("FULLSCREEN_DIALOG")
+	cl:EnableMouse(true)
+	cl:EnableMouseWheel(true)
+	ns.StylePanel(cl, function() return 0.97 end, true)
+	cl:Hide()
+	cl.rows, cl.offset = {}, 0
+
+	local function render()
+		local cats = ns.db.categories
+		local current = ns.trim(f.catBox:GetText()):lower()
+		for i, r in ipairs(cl.rows) do
+			local c = cats[cl.offset + i]
+			r.cat = c
+			if c then
+				r.label:SetText(escape(c))
+				r.tick:SetShown(c:lower() == current)
+				r:Show()
+			else
+				r:Hide()
+			end
+		end
+		cl:SetHeight(math.max(1, math.min(#cats, CAT_ROWS)) * 18 + 8)
+	end
+	for i = 1, CAT_ROWS do
+		local r = CreateFrame("Button", nil, cl)
+		r:SetSize(162, 18)
+		r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 18)
+		ns.StyleRow(r)
+		r.tick = r:CreateTexture(nil, "ARTWORK")
+		r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		r.tick:SetSize(14, 14)
+		r.tick:SetPoint("LEFT", 2, 0)
+		r.label = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		r.label:SetPoint("LEFT", 18, 0)
+		r.label:SetPoint("RIGHT", -4, 0)
+		r.label:SetJustifyH("LEFT")
+		r.label:SetWordWrap(false)
+		r:SetScript("OnClick", function(self)
+			if not self.cat then return end
+			f.catBox:SetText(self.cat)
+			S().lastCategory = self.cat
+			cl:Hide()
+			f.textBox:SetFocus()
+		end)
+		cl.rows[i] = r
+	end
+	cl:SetScript("OnMouseWheel", function(_, delta)
+		cl.offset = math.max(0, math.min(cl.offset - delta * 2, #ns.db.categories - CAT_ROWS))
+		render()
+	end)
+	cl.Toggle = function()
+		if cl:IsShown() then cl:Hide() return end
+		cl.offset = 0
+		render()
+		cl:Show()
+	end
+	f:HookScript("OnHide", function() cl:Hide() end)
+	return cl
 end
 
 ---------------------------------------------------------------------------
@@ -355,31 +594,60 @@ function ns:ResetPosition()
 	end
 end
 
+-- Places what depends on the theme's title bar height.
+local function layoutHeader()
+	local t = ns:Theme()
+	local h = t.headerH
+	local icon = t.logo and 22 or 18
+	f.icon:SetSize(icon, icon)
+	f.icon:ClearAllPoints()
+	f.icon:SetPoint("TOPLEFT", t.logo and 8 or 6, -math.floor((h - icon) / 2))
+	f.close:ClearAllPoints()
+	f.close:SetPoint("TOPRIGHT", -6, -math.floor((h - (t.iconBox and 22 or 14)) / 2))
+	f.viewDone:ClearAllPoints()
+	f.viewDone:SetPoint("TOPRIGHT", -8, -(h + 7))
+	f.filterBox:ClearAllPoints()
+	f.filterBox:SetPoint("TOPLEFT", 14, -(h + 8))
+	f.filterBox:SetPoint("RIGHT", f.viewOpen, "LEFT", -6, 0)
+	list:ClearAllPoints()
+	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(h + 36))
+	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 92)
+end
+
 function ns:ApplySettings()
 	if not f then return end
 	local s = S()
 	f:SetAlpha(s.alpha)
-	if mini then mini:SetAlpha(s.alpha) end
+	mini:SetAlpha(s.alpha)
+	overlay:SetAlpha(s.alpha)
 
 	local t = ns:Theme()
 	local path, flags = ns:ThemeFont(GameFontHighlight)
 	rowFont:SetFont(path, s.fontSize, flags)
 	local hpath, hflags = ns:ThemeFont(GameFontNormal)
-	headerFont:SetFont(hpath, s.fontSize + 1, hflags)
+	headerFont:SetFont(hpath, t.upper and s.fontSize - 1 or s.fontSize + 1, hflags)
 	headerFont:SetTextColor(t.header[1], t.header[2], t.header[3])
 	ns:ApplyTheme() -- restyles every widget, including the backdrop alpha
+	layoutHeader()
+	mini.badge:SetVertexColor(t.accent[1], t.accent[2], t.accent[3], 1)
+	overlay.edge:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], 1)
+	f.divider:SetColorTexture(t.border[1], t.border[2], t.border[3], t.flat and 0.8 or 0)
 
 	f.grip:SetShown(not s.locked)
+	updatePreview()
 	self:Refresh()
 end
 
--- Shows the window, the minimised icon, or neither. combatHidden: hidden by "Hide in combat".
+-- Shows the window, the minimised chilli or overlay, or nothing. combatHidden: hidden by "Hide in combat".
 local combatHidden = false
 local function updateVisibility()
 	local s = S()
 	local visible = s.shown and not combatHidden
+	local minimized = visible and s.minimized and true or false
 	f:SetShown(visible and not s.minimized)
-	mini:SetShown(visible and s.minimized and true or false)
+	overlay:SetShown(minimized and s.minStyle == "overlay")
+	mini:SetShown(minimized and s.minStyle ~= "overlay")
+	updateMini()
 end
 
 function ns:ToggleUI(show)
@@ -403,29 +671,21 @@ function ns:SetMinimized(minimized)
 	updateVisibility()
 end
 
--- The minimised window: just the chilli, where the window's top-left corner is.
-local function createMini()
-	mini = CreateFrame("Button", "SpicySideQuestsMini", UIParent, "BackdropTemplate")
-	mini:SetSize(30, 24)
-	mini:SetPoint("TOPLEFT", f, "TOPLEFT")
-	mini:SetFrameStrata("MEDIUM")
-	mini:SetClampedToScreen(true)
-	mini:SetMovable(true)
-	ns.StylePanel(mini, function() return S().bgAlpha end)
-	mini.icon = mini:CreateTexture(nil, "ARTWORK")
-	mini.icon:SetTexture(ns.CHILLI)
-	mini.icon:SetSize(18, 18)
-	mini.icon:SetPoint("CENTER")
-	mini:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	mini:RegisterForClicks("LeftButtonUp")
-	mini:RegisterForDrag("LeftButton")
-	mini:SetScript("OnClick", function() ns:SetMinimized(false) end)
-	mini:SetScript("OnDragStart", function(self)
+-- Called after the minimise style changes in the settings.
+function ns:UpdateMinimized()
+	if f then updateVisibility() end
+end
+
+-- Both minimised looks sit at the window's top-left corner and move it when dragged.
+local function makeDraggable(frame)
+	frame:SetMovable(true)
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", function(self)
 		if not S().locked then self:StartMoving() end
 	end)
-	mini:SetScript("OnDragStop", function(self)
+	frame:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
-		-- move the (hidden) window to where the icon was dropped, then pin the icon to it again
+		-- move the (hidden) window to where it was dropped, then pin it to the window again
 		local left, top = self:GetLeft(), self:GetTop()
 		if left and top then
 			f:ClearAllPoints()
@@ -435,19 +695,103 @@ local function createMini()
 		self:ClearAllPoints()
 		self:SetPoint("TOPLEFT", f, "TOPLEFT")
 	end)
-	mini:SetScript("OnEnter", function(self)
-		local open = 0
-		for _, item in pairs(ns.db.items) do
-			if not item.done and not item.deleted then open = open + 1 end
+end
+
+-- The tooltip both show; the chilli's also lists the first few open side quests.
+local function miniTooltip(self)
+	local items = openItems()
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText("Spicy Side Quests")
+	GameTooltip:AddLine(#items .. " open side quest" .. (#items == 1 and "" or "s"), 1, 1, 1)
+	if self == mini then
+		for i = 1, math.min(3, #items) do
+			GameTooltip:AddDoubleLine(escape(items[i].text), escape(items[i].category), 0.93, 0.9, 0.87, 0.6, 0.6, 0.6)
 		end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText("Spicy Side Quests")
-		GameTooltip:AddLine(open .. " open side quest" .. (open == 1 and "" or "s"), 1, 1, 1)
-		GameTooltip:AddLine("Click to open, drag to move", 0.7, 0.7, 0.7)
-		GameTooltip:Show()
-	end)
+		if #items > 3 then GameTooltip:AddLine("+" .. (#items - 3) .. " more", 0.6, 0.6, 0.6) end
+	end
+	GameTooltip:AddLine("Click to open, drag to move", 0.7, 0.7, 0.7)
+	GameTooltip:Show()
+end
+
+-- Minimised (chilli): the chilli with an orange count badge.
+local function createMini()
+	mini = CreateFrame("Button", "SpicySideQuestsMini", UIParent, "BackdropTemplate")
+	mini:SetSize(34, 30)
+	mini:SetPoint("TOPLEFT", f, "TOPLEFT")
+	mini:SetFrameStrata("MEDIUM")
+	mini:SetClampedToScreen(true)
+	ns.StylePanel(mini, function() return math.max(S().bgAlpha, 0.6) end, true)
+	mini.icon = mini:CreateTexture(nil, "ARTWORK")
+	mini.icon:SetTexture(ns.CHILLI)
+	mini.icon:SetSize(22, 22)
+	mini.icon:SetPoint("CENTER")
+	mini.badge = mini:CreateTexture(nil, "OVERLAY")
+	mini.badge:SetTexture("Interface\\Buttons\\WHITE8X8")
+	mini.badge:SetSize(16, 16)
+	mini.badge:SetPoint("CENTER", mini, "TOPRIGHT", -2, -2)
+	local mask = mini:CreateMaskTexture()
+	if mask then -- (round badge)
+		mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetAllPoints(mini.badge)
+		mini.badge:AddMaskTexture(mask)
+	end
+	mini.count = mini:CreateFontString(nil, "OVERLAY")
+	mini.count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "")
+	mini.count:SetPoint("CENTER", mini.badge, "CENTER", 0, 0)
+	mini.count:SetTextColor(1, 1, 1)
+	mini:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	mini:RegisterForClicks("LeftButtonUp")
+	mini:SetScript("OnClick", function() ns:SetMinimized(false) end)
+	makeDraggable(mini)
+	mini:SetScript("OnEnter", miniTooltip)
 	mini:SetScript("OnLeave", GameTooltip_Hide)
 	mini:Hide()
+end
+
+-- Minimised (overlay): the open side quests over the game world, no frame or checkboxes.
+local function createOverlay()
+	overlay = CreateFrame("Button", "SpicySideQuestsOverlay", UIParent)
+	overlay:SetWidth(240)
+	overlay:SetHeight(60)
+	overlay:SetPoint("TOPLEFT", f, "TOPLEFT")
+	overlay:SetFrameStrata("MEDIUM")
+	overlay:SetClampedToScreen(true)
+	overlay.bg = overlay:CreateTexture(nil, "BACKGROUND")
+	overlay.bg:SetAllPoints()
+	overlay.bg:SetColorTexture(0, 0, 0, 0.3)
+	overlay.edge = overlay:CreateTexture(nil, "BORDER")
+	overlay.edge:SetPoint("TOPLEFT")
+	overlay.edge:SetPoint("BOTTOMLEFT")
+	overlay.edge:SetWidth(2)
+	overlay.title = overlay:CreateFontString(nil, "ARTWORK")
+	overlay.title:SetFont(ns.LOGO_FONT, 16, "")
+	overlay.title:SetShadowOffset(1, -1)
+	overlay.title:SetPoint("TOPLEFT", 12, -8)
+	overlay.title:SetTextColor(1, 1, 1)
+	overlay.lines = {}
+	for i = 1, OVERLAY_LINES do
+		local line = overlay:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		line:SetPoint("TOPLEFT", 12, -30 - (i - 1) * 18)
+		line:SetPoint("TOPRIGHT", -8, -30 - (i - 1) * 18)
+		line:SetJustifyH("LEFT")
+		line:SetWordWrap(false)
+		line:SetShadowOffset(1, -1)
+		overlay.lines[i] = line
+	end
+	overlay.more = overlay:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	overlay:RegisterForClicks("LeftButtonUp")
+	overlay:SetScript("OnClick", function() ns:SetMinimized(false) end)
+	makeDraggable(overlay)
+	overlay:SetScript("OnEnter", function(self)
+		self.bg:SetColorTexture(0, 0, 0, 0.5)
+		miniTooltip(self)
+	end)
+	overlay:SetScript("OnLeave", function(self)
+		self.bg:SetColorTexture(0, 0, 0, 0.3)
+		GameTooltip:Hide()
+	end)
+	overlay:SetScript("OnShow", updateMini)
+	overlay:Hide()
 end
 
 function ns:CreateUI()
@@ -465,9 +809,9 @@ function ns:CreateUI()
 	f:SetMovable(true)
 	f:SetResizable(true)
 	if f.SetResizeBounds then
-		f:SetResizeBounds(200, 150, 900, 1200)
+		f:SetResizeBounds(260, 240, 900, 1200)
 	elseif f.SetMinResize then
-		f:SetMinResize(200, 150)
+		f:SetMinResize(260, 240)
 	end
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")
@@ -481,51 +825,53 @@ function ns:CreateUI()
 	f:SetScript("OnSizeChanged", function() ns:Refresh() end)
 	f:SetScript("OnShow", function() ns:Refresh() end)
 
-	-- Title bar
+	-- Title bar: chilli, title, open count; minimise, settings, close
 	f.icon = f:CreateTexture(nil, "ARTWORK")
 	f.icon:SetTexture(ns.CHILLI)
-	f.icon:SetSize(18, 18)
-	f.icon:SetPoint("TOPLEFT", 6, -3)
 	f.title = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	f.title:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
-	f.title:SetPoint("RIGHT", f, "TOPRIGHT", -62, -12)
 	f.title:SetJustifyH("LEFT")
 	f.title:SetWordWrap(false)
-	ns.StyleTitle(f.title)
+	ns.StyleTitle(f.title, 14)
+	f.openCount = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	f.openCount:SetPoint("BOTTOMLEFT", f.title, "BOTTOMRIGHT", 6, 2)
 
-	local close = makeIconButton(f, "Interface\\Buttons\\UI-StopButton", 14, "Hide (/ssq)")
-	close:SetPoint("TOPRIGHT", -8, -7)
-	close:SetScript("OnClick", function() ns:ToggleUI(false) end)
+	f.close = makeIconButton(f, "Interface\\Buttons\\UI-StopButton", 14, "Hide (/ssq)", true)
+	f.close:SetScript("OnClick", function() ns:ToggleUI(false) end)
 
-	local gear = makeIconButton(f, "Interface\\Icons\\INV_Misc_Gear_01", 14, "Settings")
-	gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	local gear = makeIconButton(f, "Interface\\Icons\\INV_Misc_Gear_01", 14, "Settings", true)
+	gear:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
 	gear:SetScript("OnClick", function() ns:ToggleSettings() end)
 
-	local minimise = makeIconButton(f, "Interface\\ChatFrame\\UI-ChatIcon-Minimize-Up", 14, "Minimise")
+	local minimise = makeIconButton(f, "Interface\\ChatFrame\\UI-ChatIcon-Minimize-Up", 14, "Minimise", true)
 	minimise:SetPoint("RIGHT", gear, "LEFT", -4, 0)
 	minimise:SetScript("OnClick", function() ns:SetMinimized(true) end)
 
-	-- Filter
-	f.filterBox = makeEditBox(f, "Filter... (text or #tag)")
-	f.filterBox:SetPoint("TOPLEFT", 12, -26)
-	f.filterBox:SetPoint("TOPRIGHT", -8, -26)
+	-- Search and the Open / All / Done choice
+	f.views = {}
+	local function view(key, label, width)
+		local b = makeButton(f, label, width, 22)
+		b:SetScript("OnClick", function()
+			S().view = key
+			S().showDone = key ~= "open"
+			offset = 0
+			ns:Refresh()
+		end)
+		f.views[key] = b
+		return b
+	end
+	f.viewDone = view("done", "Done", 44)
+	f.viewAll = view("all", "All", 34)
+	f.viewAll:SetPoint("RIGHT", f.viewDone, "LEFT", 1, 0)
+	f.viewOpen = view("open", "Open", 44)
+	f.viewOpen:SetPoint("RIGHT", f.viewAll, "LEFT", 1, 0)
+
+	f.filterBox = makeEditBox(f, "Search side quests or #tags")
 	f.filterBox:HookScript("OnTextChanged", function(self)
 		filterText = self:GetText()
 		offset = 0
 		ns:Refresh()
 	end)
 	f.filterBox:SetScript("OnEnterPressed", f.filterBox.ClearFocus)
-
-	-- Add row (bottom)
-	f.catBox = makeEditBox(f, "Category", 60)
-	f.catBox:SetWidth(80)
-	f.catBox:SetPoint("BOTTOMLEFT", 12, 10)
-	f.catBox:SetText(s.lastCategory or ns.DEFAULT_CATEGORY)
-	f.catBox:SetScript("OnTabPressed", completeCategory)
-	f.catBox:HookScript("OnTextChanged", function(self)
-		if not self.completing then self.typed, self.tabIndex = nil, nil end
-	end)
-	f.catBox:SetScript("OnEnterPressed", function() f.textBox:SetFocus() end)
 
 	f.grip = CreateFrame("Button", nil, f)
 	f.grip:SetSize(14, 14)
@@ -539,27 +885,88 @@ function ns:CreateUI()
 		savePosition()
 	end)
 
-	local here = makeIconButton(f, "Interface\\Icons\\INV_Misc_Map_01", 18, "Attach current location (@here)")
-	here:SetPoint("BOTTOMRIGHT", -16, 11)
-	here:SetScript("OnClick", function()
+	-- Composer (built bottom-up): the "Adds:" line, the hints, then category, input and Add
+	f.preview = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	f.preview:SetPoint("BOTTOMLEFT", 14, 12)
+	f.preview:SetPoint("BOTTOMRIGHT", -18, 12)
+	f.preview:SetJustifyH("LEFT")
+	f.preview:SetWordWrap(false)
+
+	f.hints = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	f.hints:SetPoint("BOTTOMLEFT", f.preview, "TOPLEFT", 0, 7)
+	f.hints:SetText("|cffd0c4b8#|r tag     |cffd0c4b8@|r place     ")
+	f.here = CreateFrame("Button", nil, f)
+	f.here:SetSize(48, 14)
+	f.here:SetPoint("LEFT", f.hints, "RIGHT", 0, 0)
+	f.here.icon = f.here:CreateTexture(nil, "ARTWORK")
+	f.here.icon:SetTexture(PIN)
+	f.here.icon:SetSize(12, 12)
+	f.here.icon:SetPoint("LEFT")
+	f.here.text = f.here:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	f.here.text:SetPoint("LEFT", f.here.icon, "RIGHT", 3, 0)
+	f.here.text:SetText("here")
+	f.here:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	f.here:SetScript("OnClick", function()
 		local t = f.textBox:GetText():gsub("%s*@.*$", "")
 		f.textBox:SetText(t .. " @here")
 		f.textBox:SetFocus()
 	end)
+	f.here:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Attach where you are now (@here)")
+		GameTooltip:Show()
+	end)
+	f.here:SetScript("OnLeave", GameTooltip_Hide)
 
-	f.textBox = makeEditBox(f, "New side quest... #tag @here", 300)
-	f.textBox:SetPoint("LEFT", f.catBox, "RIGHT", 8, 0)
-	f.textBox:SetPoint("RIGHT", here, "LEFT", -6, 0)
+	f.catBox = makeEditBox(f, "Category", 60, 26)
+	f.catBox:SetWidth(96)
+	f.catBox:SetPoint("BOTTOMLEFT", f.hints, "TOPLEFT", 5, 8)
+	f.catBox:SetText(s.lastCategory or ns.DEFAULT_CATEGORY)
+	f.catBox:SetTextInsets(0, 16, 0, 0)
+	f.catBox:SetScript("OnTabPressed", completeCategory)
+	f.catBox:HookScript("OnTextChanged", function(self)
+		if not self.completing then self.typed, self.tabIndex = nil, nil end
+		updatePreview()
+	end)
+	f.catBox:SetScript("OnEnterPressed", function() f.textBox:SetFocus() end)
+	f.catDrop = CreateFrame("Button", nil, f.catBox)
+	f.catDrop:SetSize(18, 22)
+	f.catDrop:SetPoint("RIGHT", 0, 0)
+	f.catDrop.arrow = f.catDrop:CreateTexture(nil, "ARTWORK")
+	f.catDrop.arrow:SetTexture(ARROW)
+	f.catDrop.arrow:SetSize(10, 10)
+	f.catDrop.arrow:SetPoint("CENTER")
+	f.catDrop.arrow:SetRotation(-math.pi / 2)
+	f.catDrop:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	f.catDrop:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Pick a category")
+		GameTooltip:AddLine("Or type a new one (Tab completes)", 0.7, 0.7, 0.7)
+		GameTooltip:Show()
+	end)
+	f.catDrop:SetScript("OnLeave", GameTooltip_Hide)
+
+	f.add = makeButton(f, "Add", 52, 26, true)
+	f.add:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 51)
+	f.add:SetScript("OnClick", submit)
+
+	f.textBox = makeEditBox(f, PLACEHOLDER, 300, 26)
+	f.textBox:SetPoint("LEFT", f.catBox, "RIGHT", 12, 0)
+	f.textBox:SetPoint("RIGHT", f.add, "LEFT", -6, 0)
 	f.textBox:SetScript("OnEnterPressed", submit)
 	f.textBox:SetScript("OnEscapePressed", function(self)
 		if editingId then endEdit() end
 		self:ClearFocus()
 	end)
+	f.textBox:HookScript("OnTextChanged", updatePreview)
+
+	f.catList = createCategoryList()
+	f.catDrop:SetScript("OnClick", f.catList.Toggle)
 
 	-- List
 	list = CreateFrame("Frame", nil, f)
-	list:SetPoint("TOPLEFT", f.filterBox, "BOTTOMLEFT", -6, -4)
-	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 36)
+	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -60) -- (moved by layoutHeader)
+	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 92)
 	list:EnableMouseWheel(true)
 	list:SetScript("OnMouseWheel", function(_, delta)
 		if delta < 0 and atEnd then return end -- already showing the last row
@@ -569,12 +976,17 @@ function ns:CreateUI()
 	end)
 	list:SetScript("OnSizeChanged", function() ns:Refresh() end)
 
+	-- a thin line between the list and the composer (flat themes)
+	f.divider = f:CreateTexture(nil, "BORDER")
+	f.divider:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 1, 89)
+	f.divider:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -1, 89)
+	f.divider:SetHeight(1)
+
 	f.scrollInfo = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	f.scrollInfo:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -2, -12)
+	f.scrollInfo:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -2, 2)
 
 	f.empty = list:CreateFontString(nil, "ARTWORK", "GameFontDisable")
 	f.empty:SetPoint("CENTER")
-	f.empty:SetText("No side quests yet.\nType below or use /ssq add")
 
 	-- Hide in combat (optional)
 	f:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -585,6 +997,7 @@ function ns:CreateUI()
 	end)
 
 	createMini()
+	createOverlay()
 	built = true
 	updateVisibility()
 	self:ApplySettings()

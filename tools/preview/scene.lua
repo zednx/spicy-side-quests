@@ -1,0 +1,159 @@
+-- tools/preview/scene.lua: loads the addon in a fake WoW (fakewow.lua) with sample side quests,
+-- opens one screen, and writes everything drawn to a JSON scene for tools/preview/render.js.
+--   lua5.1 tools/preview/scene.lua <screen> <out.json> [tall] [clicks]
+-- Screens: main, typing (the input with text in it), categories (the category list open),
+-- chilli and overlay (minimised), settings. Add ":classic" or ":modern" for another theme
+-- (e.g. main:classic). clicks: object ids to click after the screen opens ("12,340").
+local screen, out, tall, clicks = arg[1] or "main", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
+
+PREVIEW = {} -- (the fake measures text and sizes from anchors)
+local W, H = 1366, tall and 1400 or 768
+
+-- JSON ---------------------------------------------------------------------------------------
+local function encode(v, ids)
+	local t = type(v)
+	if t == "nil" then return "null" end
+	if t == "boolean" then return v and "true" or "false" end
+	if t == "number" then
+		if v ~= v or v == math.huge or v == -math.huge then return "0" end
+		return string.format("%.4f", v):gsub("%.?0+$", "")
+	end
+	if t == "string" then
+		return '"' .. v:gsub('[%c"\\]', function(c)
+			if c == '"' then return '\\"' elseif c == "\\" then return "\\\\" elseif c == "\n" then return "\\n" end
+			return string.format("\\u%04x", c:byte())
+		end) .. '"'
+	end
+	if t == "table" then
+		if ids and ids[v] then return tostring(ids[v]) end -- (an object: its id)
+		if #v > 0 or next(v) == nil then
+			local parts = {}
+			for i = 1, #v do parts[i] = encode(v[i], ids) end
+			return "[" .. table.concat(parts, ",") .. "]"
+		end
+		local parts = {}
+		for k, val in pairs(v) do parts[#parts + 1] = encode(tostring(k)) .. ":" .. encode(val, ids) end
+		return "{" .. table.concat(parts, ",") .. "}"
+	end
+	return "null"
+end
+
+local KEYS = { "__name", "__w", "__h", "__wset", "__hset", "__scale", "__alpha", "__hid", "__layer", "__sub", "__level",
+	"__strata", "__color", "__tex", "__vc", "__grad", "__blend", "__bdc", "__bdb", "__text", "__font", "__fontSize",
+	"__flags", "__template", "__tc", "__so", "__jh", "__jv", "__ww", "__round", "__clip", "__vscroll", "__isRoot",
+	"__disabled", "__gname", "__nomouse", "__rot" }
+
+local function dump(path)
+	-- text drawn with a font object (SetFontObject): take the object's font, size and colour
+	for _, o in ipairs(OBJECTS) do
+		local fo = rawget(o, "__font")
+		if type(fo) == "table" then
+			o.__font, o.__fontSize, o.__flags = rawget(fo, "__font"), rawget(o, "__fontSize") or rawget(fo, "__fontSize"), rawget(fo, "__flags")
+			if not rawget(o, "__tc") then o.__tc = rawget(fo, "__tc") end
+		end
+	end
+	for _, o in ipairs(OBJECTS) do
+		-- edit boxes with a font object we don't know (ChatFontNormal): WoW's chat font
+		if rawget(o, "__name") == "EditBox" and not rawget(o, "__font") then o.__font, o.__fontSize = "Fonts\\FRIZQT__.TTF", 13 end
+		-- buttons made from UIPanelButtonTemplate: their label, in its colour
+		local fs = rawget(o, "__GetFontString")
+		if rawget(o, "__text") and rawget(o, "__name") == "Button" and not rawget(o, "__font") then
+			o.__font, o.__fontSize, o.__tc = "Fonts\\FRIZQT__.TTF", 12, fs and rawget(fs, "__tc") or { 1, 0.82, 0, 1 }
+		end
+	end
+	local ids = {}
+	for _, o in ipairs(OBJECTS) do ids[o] = o.__id end
+	local list = {}
+	for _, o in ipairs(OBJECTS) do
+		local e = { id = o.__id, parent = o.__parent and ids[o.__parent] or nil, scrollParent = o.__scrollParent and ids[o.__scrollParent] }
+		for _, k in ipairs(KEYS) do
+			local v = rawget(o, k)
+			if v ~= nil then e[k:sub(3)] = v end
+		end
+		if o.__backdrop then e.backdrop = { edgeSize = o.__backdrop.edgeSize or 0 } end
+		if o.__scripts and o.__scripts.OnClick then e.click = true end
+		local points = {}
+		for _, p in ipairs(o.__points or {}) do
+			local rel = p.rel
+			if type(rel) == "string" then rel = rawget(_G, rel) end
+			points[#points + 1] = { point = p.point, rel = rel and ids[rel] or nil, relPoint = p.relPoint, x = p.x, y = p.y }
+		end
+		if #points > 0 then e.points = points end
+		list[#list + 1] = e
+	end
+	local fh = assert(io.open(path, "w"))
+	fh:write(encode({ width = W, height = H, screen = screen, objects = list }))
+	fh:close()
+end
+
+-- Load the addon -------------------------------------------------------------------------------
+local here = debug.getinfo(1, "S").source:match("^@(.*)/tools/preview/scene%.lua$") or "."
+local fake = dofile(here .. "/tools/preview/fakewow.lua")
+local root = here .. "/SpicySideQuests"
+UIParent.__w, UIParent.__h = W, H
+local ns = {}
+for line in io.lines(root .. "/SpicySideQuests.toc") do
+	line = line:gsub("\r", "")
+	if line:match("%.lua$") then assert(loadfile(root .. "/" .. line))("SpicySideQuests", ns) end
+end
+
+local name, theme = screen:match("^([%w]+):?(%w*)$")
+-- sample side quests (plain notes for now; tracked goals come later)
+SpicySideQuestsDB = {
+	categories = { "Gold & Gear", "Professions", "Reputation" },
+	settings = { theme = theme ~= "" and theme or "spicy", spicyShown = true, view = "all",
+		width = 340, height = 470, point = { "TOPLEFT", "TOPLEFT", 420, -120 },
+		lastCategory = "Professions", minimized = name == "chilli" or name == "overlay",
+		minStyle = name == "overlay" and "overlay" or "chilli" },
+	items = {}, order = {},
+}
+local n = 0
+local function add(text, cat, extra)
+	n = n + 1
+	local id = string.format("pv%04d", n)
+	local item = { id = id, text = text, category = cat, tags = {}, done = false, created = 1, updated = 1 }
+	for k, v in pairs(extra or {}) do item[k] = v end
+	SpicySideQuestsDB.items[id] = item
+	table.insert(SpicySideQuestsDB.order, id)
+end
+add("Save 500 gold for the epic mount", "Gold & Gear", { tags = { "gold" } })
+add("Felstriker from Baron Rivendare", "Gold & Gear", { tags = { "strat" }, zone = "Stratholme" })
+add("Shadowcraft Spaulders", "Gold & Gear", { zone = "Scholomance" })
+add("Craft 2 Flasks of Supreme Power", "Professions", { tags = { "alchemy" } })
+add("Herbalism to 300", "Professions", { done = true })
+add("Farm 150 Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands" })
+add("Stormwind to Revered", "Reputation", { tags = { "rep" } })
+add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
+
+for _, f in ipairs(ALLFRAMES) do
+	if f.__events and f.__events.ADDON_LOADED and f.__scripts.OnEvent then f.__scripts.OnEvent(f, "ADDON_LOADED", "SpicySideQuests") end
+end
+for _, f in ipairs(ALLFRAMES) do
+	if f.__events and f.__events.PLAYER_LOGIN and f.__scripts.OnEvent then f.__scripts.OnEvent(f, "PLAYER_LOGIN") end
+end
+
+local win = rawget(_G, "SpicySideQuestsFrame")
+if name == "typing" then
+	win.textBox:SetText("Get Thunderfury #legendary @Molten Core")
+	ns:Refresh()
+elseif name == "categories" then
+	win.catList.Toggle()
+elseif name == "settings" then
+	ns:ToggleSettings()
+	local panel = rawget(_G, "SpicySideQuestsSettings")
+	panel:Show() -- (the fake's SetShown doesn't run OnShow)
+	panel:ClearAllPoints()
+	panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 790, -120)
+elseif name ~= "main" and name ~= "chilli" and name ~= "overlay" then
+	error("unknown screen: " .. tostring(screen))
+end
+for _ = 1, 3 do fake.runTimers() end
+for id in clicks:gmatch("%d+") do
+	local o = OBJECTS[tonumber(id)]
+	if o and o.__scripts.OnClick then
+		local ok, err = pcall(o.__scripts.OnClick, o, "LeftButton")
+		if not ok then io.stderr:write("click " .. id .. ": " .. tostring(err) .. "\n") end
+		for _ = 1, 3 do fake.runTimers() end
+	end
+end
+dump(out)

@@ -89,7 +89,7 @@ local function makeDropdown(parent, label, getChoices, getCurrent, set)
 	list:SetFrameStrata("FULLSCREEN_DIALOG")
 	list:EnableMouse(true)
 	list:EnableMouseWheel(true)
-	ns.StylePanel(list, function() return 0.95 end)
+	ns.StylePanel(list, function() return 0.95 end, true)
 	list:Hide()
 
 	local choices, offset, rows = {}, 0, {}
@@ -162,7 +162,7 @@ end
 
 local function create()
 	panel = CreateFrame("Frame", "SpicySideQuestsSettings", UIParent, "BackdropTemplate")
-	panel:SetSize(250, 464)
+	panel:SetSize(250, 504)
 	panel:SetPoint("CENTER")
 	panel:SetFrameStrata("DIALOG")
 	ns.StylePanel(panel, function() return 0.95 end)
@@ -177,15 +177,12 @@ local function create()
 	local icon = panel:CreateTexture(nil, "ARTWORK")
 	icon:SetTexture(ns.CHILLI)
 	icon:SetSize(18, 18)
-	icon:SetPoint("TOPLEFT", 6, -3)
 	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	title:SetPoint("LEFT", icon, "RIGHT", 3, 0)
-	title:SetText("Settings")
+	title:SetPoint("LEFT", icon, "RIGHT", 4, 0)
 	ns.StyleTitle(title)
 
 	local close = CreateFrame("Button", nil, panel)
 	close:SetSize(14, 14)
-	close:SetPoint("TOPRIGHT", -8, -8)
 	close:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
 	close:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	close:SetScript("OnClick", function() panel:Hide() end)
@@ -196,7 +193,7 @@ local function create()
 		if prev then
 			w:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -(gap or 6))
 		else
-			w:SetPoint("TOPLEFT", 14, -34)
+			w:SetPoint("TOPLEFT", 14, -(ns:Theme().headerH + 12))
 		end
 		widgets[#widgets + 1] = w
 	end
@@ -216,13 +213,37 @@ local function create()
 				break
 			end
 		end
-		if not ns.THEMES[S().theme] then S().theme = "classic" end
+		if not ns.THEMES[S().theme] then S().theme = "spicy" end
 		themeLabel()
 		ns:ApplySettings()
 		ns:ApplyTheme() -- settings panel too, even if the main window isn't built
+		panel.layoutHeader()
 	end)
 	theme.Sync = themeLabel
 	add(theme)
+
+	-- What minimise shows: the chilli with a count, or the see-through overlay
+	local minStyle = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	minStyle:SetSize(200, 22)
+	ns.StyleButton(minStyle)
+	local function minLabel()
+		minStyle:SetText("When minimised: " .. (S().minStyle == "overlay" and "Overlay" or "Chilli"))
+	end
+	minStyle:SetScript("OnClick", function()
+		S().minStyle = S().minStyle == "overlay" and "chilli" or "overlay"
+		minLabel()
+		if ns.UpdateMinimized then ns:UpdateMinimized() end
+	end)
+	minStyle:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("When minimised")
+		GameTooltip:AddLine("Chilli: a small chilli with your open count.", 1, 1, 1, true)
+		GameTooltip:AddLine("Overlay: your open side quests over the game world, like a quest tracker.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	minStyle:SetScript("OnLeave", GameTooltip_Hide)
+	minStyle.Sync = minLabel
+	add(minStyle, 4)
 
 	add(makeSlider(panel, "Background opacity", 0, 1, 0.05, pct,
 		function() return S().bgAlpha end,
@@ -235,8 +256,11 @@ local function create()
 		function(v) S().fontSize = v end))
 
 	add(makeCheck(panel, "Show completed",
-		function() return S().showDone end,
-		function(v) S().showDone = v end), 4)
+		function() return S().view ~= "open" end,
+		function(v)
+			S().view = v and "all" or "open"
+			S().showDone = v
+		end), 4)
 	add(makeCheck(panel, "Wrap long side quests",
 		function() return S().wrap ~= false end,
 		function(v) S().wrap = v end), 0)
@@ -280,7 +304,21 @@ local function create()
 	ver:SetPoint("BOTTOMRIGHT", -10, 8)
 	ver:SetText("v" .. ns.VERSION)
 
+	-- title bar: its height depends on the theme
+	panel.layoutHeader = function()
+		local h = ns:Theme().headerH
+		title:SetText(ns:Theme().logo and "SETTINGS" or "Settings")
+		icon:ClearAllPoints()
+		icon:SetPoint("TOPLEFT", 6, -math.floor((h - 18) / 2))
+		close:ClearAllPoints()
+		close:SetPoint("TOPRIGHT", -8, -math.floor((h - 14) / 2))
+		widgets[1]:ClearAllPoints()
+		widgets[1]:SetPoint("TOPLEFT", 14, -(h + 12))
+	end
+	panel.layoutHeader()
+
 	panel:SetScript("OnShow", function()
+		panel.layoutHeader()
 		for _, w in ipairs(widgets) do
 			if w.Sync then w.Sync() end
 		end

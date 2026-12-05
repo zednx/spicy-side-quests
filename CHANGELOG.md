@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.0
+
+### Addon
+- New look: **Spicy**, the same style as Spicy Kill Streaks. A red-to-purple title bar with an orange line, the title in the Bangers font, flat dark controls, gold category names in capitals with their count on the right, orange ticks, and completed side quests struck through. It's the new default (players on the old default get it once); Classic and Modern are still in `/ssq config`.
+- New: **Open / All / Done** next to the search box, to show only what's left, everything, or what you've finished.
+- Better input: a bigger box with an **Add** button, a list of your categories to pick from (the arrow in the category box; you can still type a new one, and Tab still completes), hints for `#tag`, `@place` and **here** (click it to add where you are), and a line underneath showing exactly what will be added, and where.
+- Minimise now shows your **open count** on the chilli, and its tooltip lists the first few side quests. Or pick **When minimised: Overlay** in `/ssq config`: your open side quests over the game world like a quest tracker, no frame or checkboxes; click it to open the window.
+- Fix: a long placeholder could run past the edge of its box.
+
 ## v0.4.0
 
 ### Addon
