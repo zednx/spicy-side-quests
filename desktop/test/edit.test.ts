@@ -89,3 +89,11 @@ test("the addon's @place input becomes zone and coordinate fields", () => {
   assert.ok(addTodo(SRC, "Raids", "Chest @here").includes("- [ ] Chest\n"));
   assert.ok(!addTodo(SRC, "Raids", "x @Zone]] [xy:: 1, 2").includes("Zone]]"));
 });
+
+test("editing keeps a tracked goal, or takes a new one typed in", () => {
+  const src = "## Gear\n- [ ] Farm Runecloth [item:: 14047 x150] ^r1\n";
+  const row = sections(src)[0].rows[0];
+  assert.equal(row.item.track, "item 14047 150");
+  assert.equal(editText(src, row.line, row.raw, "Farm cloth").split("\n")[1], "- [ ] Farm cloth [item:: 14047 x150] ^r1");
+  assert.equal(editText(src, row.line, row.raw, "Save up [gold:: 500]").split("\n")[1], "- [ ] Save up [gold:: 500] ^r1");
+});

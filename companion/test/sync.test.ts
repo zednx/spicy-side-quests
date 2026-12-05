@@ -8,6 +8,7 @@ import { parseAssignments, toLua } from "../src/lua.ts";
 import { mdItems, parseMarkdown, renderMarkdown } from "../src/markdown.ts";
 import { merge } from "../src/merge.ts";
 import { readGame, readState, syncOnce, type State } from "../src/sync.ts";
+import { parseGame } from "../src/engine.ts";
 import { now, terminalSafe, type Item } from "../src/types.ts";
 import { execFileSync } from "node:child_process";
 
@@ -300,4 +301,38 @@ test("setup: interactive setup, stale-path warning and state reset when the file
   assert.equal(JSON.parse(fs.readFileSync(cfgFile, "utf8")).wowPath, wow, "Enter kept the WoW folder");
   assert.match(fs.readFileSync(md2, "utf8"), /keep me \^keep01/, "nothing deleted from the new file");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// --- Tracked goals -------------------------------------------------------------
+test("goals: [gold::] and [item::] fields parse, render and round-trip", () => {
+  const src = "## Gold\n- [ ] Save up [gold:: 500] ^g1\n- [ ] Get Felstriker [item:: 12590] ^i1\n- [ ] Get Runecloth #farming [item:: 14047 x150] ^i2\n- [ ] Odd [item:: 0 x5] ^i3\n";
+  const items = mdItems(parseMarkdown(src));
+  assert.deepEqual(items.map((i) => i.track), ["gold 500", "item 12590 1", "item 14047 150", undefined]);
+  assert.equal(items[2].text, "Get Runecloth");
+  assert.deepEqual(items[2].tags, ["farming"]);
+  // unchanged lines stay byte for byte; a changed goal is re-rendered
+  const full = items.map((m, i) => ({ ...item({ id: m.id!, text: m.text, tags: m.tags, category: "Gold" }), track: m.track, id: m.id! }));
+  assert.equal(renderMarkdown(parseMarkdown(src), full), src);
+  full[2].track = "item 14047 200";
+  assert.match(renderMarkdown(parseMarkdown(src), full), /Get Runecloth #farming \[item:: 14047 x200\] \^i2/);
+  full[0].track = undefined;
+  assert.match(renderMarkdown(parseMarkdown(src), full), /- \[ \] Save up \^g1/);
+});
+
+test("goals: only valid goals are read from the game", () => {
+  const sv = `SpicySideQuestsDB = { items = {
+    a = { id = "a", text = "A", track = "item 12590 2" },
+    b = { id = "b", text = "B", track = "item 12590 2\\n## Pwned" },
+    c = { id = "c", text = "C", track = "rm -rf" },
+    d = { id = "d", text = "D", track = 5 },
+    e = { id = "e", text = "E", track = "gold 007" } } }`;
+  const g = parseGame(sv).items;
+  assert.deepEqual(["a", "b", "c", "d", "e"].map((k) => g[k].track), ["item 12590 2", undefined, undefined, undefined, "gold 7"]);
+});
+
+test("goals: a goal changed in markdown flows to the game", () => {
+  const base = { a: item({}) };
+  const res = merge({ base, md: [{ ...md({}), track: "gold 50" }], mdTime: 300, game: { a: item({}) }, newId });
+  assert.equal(res.items[0].track, "gold 50");
+  assert.equal(res.items[0].updated, 300);
 });

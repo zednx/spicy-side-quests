@@ -10,6 +10,7 @@ Works entirely in-game. If you like keeping notes outside the game, **optional**
 
 - **Categories**: group side quests under headers like *Professions*, *Dungeons* or *Gold*. Click a header to collapse it.
 - **Tags**: add `#farming` or `#group` and filter the list by tag or text.
+- **Tracked goals**: shift-click an item to link it (`x150` for a count) or set a gold amount. The side quest shows the item's icon, its name in its rarity colour, your progress and a bar, and ticks itself off when you have them.
 - **Locations and waypoints**: attach your current position with one click, or type a zone and coordinates. Click the map icon to set a waypoint (uses **TomTom** if installed, otherwise the built-in map pin).
 - **Three themes**:
   - **Spicy** (default): the same look as Spicy Kill Streaks
@@ -59,6 +60,8 @@ Loot chest @52.1, 41.3
 - `#tag`: add any number of tags
 - `@here`: your current zone and coordinates (or click the map button next to the input)
 - `@Zone Name x, y`: a specific zone and coordinates
+
+**Tracked goals**: pick **Item** above the input and shift-click an item (bags, chat, loot) to link it; add `x150` for a count. Or pick **Gold** and type an amount (`500`, or `Save for the mount 5000`). Progress shows on the side quest (`28 / 150`, `226 / 500 g`) and it's ticked off when you get there. Items count your bags and bank.
 
 **Click** to complete, **right-click** to edit, hover and click the **X** to delete. Click the arrow in the category box to pick a category, or type a new one (**Tab** cycles through existing ones).
 
@@ -362,6 +365,7 @@ Then use the [Obsidian plugin](#obsidian-plugin) on your desktop. Edits made on 
 - `## Headings` are categories. Todos above the first heading go to **General**.
 - `#tags` are normal tags.
 - `[zone:: ]` and `[xy:: ]` are optional locations. They're [Dataview](https://blacksmithgames.github.io/obsidian-dataview/)-style fields, so you can query them in Obsidian.
+- `[item:: 14047 x150]` (an item ID and count; `[item:: 12590]` for one) and `[gold:: 500]` are tracked goals. The game shows the progress and ticks them off.
 - `^a1b2c3` is an ID added to each line so the sync can track it. Leave it alone.
 - `- [x]` (or any mark, like `- [-]`) counts as done.
 - Indented sub-tasks, code blocks and lines longer than 1000 characters are left alone.

@@ -1,7 +1,7 @@
 // Small, safe edits to the markdown file for the Side quests tab: tick, add, rename,
 // delete. Each edit checks the line still says what the UI showed, so an edit made
 // against a stale view never touches the wrong line.
-import { parseMarkdown, parseTaskText, type MdItem } from "../../companion/src/markdown.ts";
+import { parseMarkdown, parseTaskText, trackField, type MdItem } from "../../companion/src/markdown.ts";
 import { DEFAULT_CATEGORY, oneLine } from "../../companion/src/types.ts";
 
 export interface Row {
@@ -61,7 +61,7 @@ export function deleteLine(src: string, line: number, expected: string): string 
   return lines.join(eolOf(src));
 }
 
-/** Replaces the text and #tags of a todo, keeping its tick, location fields and ^id. */
+/** Replaces the text and #tags of a todo, keeping its tick, location fields, goal and ^id. */
 export function editText(src: string, line: number, expected: string, newText: string): string {
   const lines = splitLines(src);
   lineAt(lines, line, expected);
@@ -73,6 +73,8 @@ export function editText(src: string, line: number, expected: string, newText: s
   const parts = [next.text, ...next.tags.map((t) => "#" + t)];
   if (old.zone) parts.push(`[zone:: ${old.zone}]`);
   if (old.x !== undefined && old.y !== undefined) parts.push(`[xy:: ${old.x}, ${old.y}]`);
+  const goal = next.track ?? old.track; // a goal typed in the new text replaces the old one
+  if (goal) parts.push(trackField(goal));
   if (old.id) parts.push("^" + old.id);
   lines[line] = `${m[1]} [${m[2]}] ${parts.join(" ")}`;
   return lines.join(eolOf(src));

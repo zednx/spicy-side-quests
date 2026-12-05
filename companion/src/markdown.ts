@@ -3,7 +3,8 @@
 //
 //   ## Category
 //   - [ ] Text #tag [zone:: Winterspring] [xy:: 63.2, 45.1] ^a1b2c3
-import { DEFAULT_CATEGORY, oneLine, sameContent, type Item } from "./types.ts";
+//   - [ ] Get Runecloth [item:: 14047 x150] ^d4e5f6      (goals: [item:: id xN], [gold:: amount])
+import { cleanTrack, DEFAULT_CATEGORY, oneLine, sameContent, type Item } from "./types.ts";
 
 const TASK = /^([-*+]) \[(.)\] (.*)$/; // top-level tasks only; indented ones are left alone
 const HEADING = /^#{2,6}[ \t]+(.*)$/;
@@ -15,6 +16,8 @@ const BLOCK_ID = /\s+\^([A-Za-z0-9-]+)\s*$/;
 const ZONE = /\[zone::([^\]]*)\]/i;
 const XY = /\[xy::\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]/i;
 const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
+const GOLD = /\[gold::\s*(\d{1,7})\s*g?\s*\]/i;
+const ITEM = /\[item::\s*(\d{1,9})(?:\s*x\s*(\d{1,7}))?\s*\]/i;
 
 export interface MdItem {
   id?: string; // undefined until we assign one
@@ -25,6 +28,7 @@ export interface MdItem {
   zone?: string;
   x?: number;
   y?: number;
+  track?: string;
 }
 
 type Line =
@@ -57,6 +61,17 @@ export function parseTaskText(body: string): Omit<MdItem, "category" | "done"> {
     y = Number(xym[2]);
     rest = rest.replace(XY, " ");
   }
+  let track: string | undefined;
+  const gm = GOLD.exec(rest);
+  if (gm) {
+    track = cleanTrack(`gold ${Number(gm[1])}`);
+    rest = rest.replace(GOLD, " ");
+  }
+  const im = ITEM.exec(rest);
+  if (im) {
+    track ??= cleanTrack(`item ${Number(im[1])} ${Number(im[2] ?? 1)}`);
+    rest = rest.replace(ITEM, " ");
+  }
   const tags: string[] = [];
   rest = rest.replace(TAG, (_m, pre: string, tag: string) => {
     if (!/\p{L}/u.test(tag)) return _m; // "#1" is not a tag in Obsidian
@@ -64,7 +79,7 @@ export function parseTaskText(body: string): Omit<MdItem, "category" | "done"> {
     return pre;
   });
   const text = rest.replace(/\s+/g, " ").trim();
-  return { id, text, tags, zone, x, y };
+  return { id, text, tags, zone, x, y, ...(track ? { track } : {}) };
 }
 
 export function parseMarkdown(src: string): MdDoc {
@@ -123,8 +138,19 @@ export function renderItem(item: Item): string {
   const zone = item.zone ? cleanZone(item.zone) : "";
   if (zone) parts.push(`[zone:: ${zone}]`);
   if (Number.isFinite(item.x) && Number.isFinite(item.y)) parts.push(`[xy:: ${fmt(item.x!)}, ${fmt(item.y!)}]`);
+  const track = trackField(item.track);
+  if (track) parts.push(track);
   parts.push("^" + item.id);
   return `- [${item.done ? "x" : " "}] ${parts.join(" ")}`;
+}
+
+/** The markdown field for a goal: [gold:: 500], [item:: 12590] or [item:: 14047 x150]. */
+export function trackField(track: string | undefined): string {
+  const t = cleanTrack(track);
+  if (!t) return "";
+  const [kind, a, b] = t.split(" ");
+  if (kind === "gold") return `[gold:: ${a}]`;
+  return b === "1" ? `[item:: ${a}]` : `[item:: ${a} x${b}]`;
 }
 
 const lc = (s: string) => s.toLowerCase();
@@ -199,6 +225,7 @@ export function toItem(md: MdItem, base: Partial<Item> & { id: string }): Item {
     mapID: md.zone && base.zone === md.zone ? base.mapID : undefined,
     x: md.x,
     y: md.y,
+    track: md.track,
     created: base.created ?? 0,
     updated: base.updated ?? 0,
   };

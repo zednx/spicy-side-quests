@@ -202,6 +202,16 @@ async function applyEdit(fn: (src: string) => string) {
   }
 }
 
+/** "500 g" or "Item 14047 ×150": the game shows names, icons and progress (the app has no item data). */
+function goalLabel(track: string | undefined): string | null {
+  if (!track) return null;
+  const gold = /^gold (\d+)$/.exec(track);
+  if (gold) return `${gold[1]} g`;
+  const item = /^item (\d+) (\d+)$/.exec(track);
+  if (item) return `Item ${item[1]}` + (item[2] !== "1" ? ` ×${item[2]}` : "");
+  return null;
+}
+
 function questRow(row: Row) {
   const it = row.item;
   const text = h("span", { class: "text", title: "Click to edit" }, it.text);
@@ -212,6 +222,7 @@ function questRow(row: Row) {
     text,
     ...it.tags.map((t) => h("span", { class: "tag" }, "#" + t)),
     it.zone ? h("span", { class: "zone", title: "Location" }, it.x !== undefined ? `${it.zone} ${it.x}, ${it.y}` : it.zone) : null,
+    goalLabel(it.track) ? h("span", { class: "goal " + (it.track!.startsWith("gold") ? "gold" : "item"), title: "Tracked in game: progress and ticking off happen there" }, goalLabel(it.track)!) : null,
     h("span", { class: "spacer" }),
     h("button", { class: "icon", title: "Delete", "aria-label": "Delete", onclick: () => confirm(`Delete "${it.text}"?`) && applyEdit((s) => deleteLine(s, row.line, row.raw)) }, "✕"),
   );

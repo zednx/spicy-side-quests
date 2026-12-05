@@ -224,6 +224,29 @@ function ConvertTo-Lua($v, [string]$indent = '') {
 #endregion
 
 #region Items ------------------------------------------------------------------
+# A tracked goal in its canonical form, or $null: "gold <amount>" or "item <itemID> <count>".
+# The same rule as the Node edition (cleanTrack) and the addon.
+function Get-CleanTrack($v) {
+  if ($v -isnot [string]) { return $null }
+  $m = [regex]::Match($v, '^gold (\d{1,7})$')
+  if ($m.Success -and [long]$m.Groups[1].Value -gt 0) { return "gold $([long]$m.Groups[1].Value)" }
+  $m = [regex]::Match($v, '^item (\d{1,9}) (\d{1,7})$')
+  if ($m.Success -and [long]$m.Groups[1].Value -gt 0 -and [long]$m.Groups[2].Value -gt 0) {
+    return "item $([long]$m.Groups[1].Value) $([long]$m.Groups[2].Value)"
+  }
+  return $null
+}
+
+# The markdown field for a goal: [gold:: 500], [item:: 12590] or [item:: 14047 x150].
+function Format-TrackField($track) {
+  $t = Get-CleanTrack $track
+  if (-not $t) { return '' }
+  $p = $t -split ' '
+  if ($p[0] -eq 'gold') { return "[gold:: $($p[1])]" }
+  if ($p[2] -eq '1') { return "[item:: $($p[1])]" }
+  return "[item:: $($p[1]) x$($p[2])]"
+}
+
 function Get-Tags($t) { if ($null -eq $t) { return , @() } return , @($t | Where-Object { $_ -is [string] }) }
 
 function New-TodoItem($src) {
@@ -243,6 +266,7 @@ function New-TodoItem($src) {
     mapID    = (& $num (& $g 'mapID'))
     x        = (& $num (& $g 'x'))
     y        = (& $num (& $g 'y'))
+    track    = (Get-CleanTrack (& $g 'track'))
     created  = $(if ($null -ne (& $num (& $g 'created'))) { & $num (& $g 'created') } else { 0 })
     updated  = $(if ($null -ne (& $num (& $g 'updated'))) { & $num (& $g 'updated') } else { 0 })
   }
@@ -259,13 +283,14 @@ function Test-SameContent($a, $b) {
   ((@($a.tags) -join ' ').ToLowerInvariant() -ceq (@($b.tags) -join ' ').ToLowerInvariant()) -and
   ([string]$a.zone -ceq [string]$b.zone) -and
   ((Round1 $a.x) -eq (Round1 $b.x)) -and
-  ((Round1 $a.y) -eq (Round1 $b.y))
+  ((Round1 $a.y) -eq (Round1 $b.y)) -and
+  ([string]$a['track'] -ceq [string]$b['track'])
 }
 
 # Ordered, null-free copy for JSON/Lua output (matches the Node version's files).
 function ConvertTo-ItemOutput($i) {
   $o = [ordered]@{}
-  foreach ($k in 'id', 'text', 'tags', 'category', 'done', 'deleted', 'zone', 'mapID', 'x', 'y', 'created', 'updated') {
+  foreach ($k in 'id', 'text', 'tags', 'category', 'done', 'deleted', 'zone', 'mapID', 'x', 'y', 'track', 'created', 'updated') {
     if ($null -ne $i[$k]) { $o[$k] = $i[$k] }
   }
   $o.tags = @($i.tags)
@@ -283,6 +308,8 @@ $script:ReFence = [regex]'^\s*(```|~~~)'
 $script:ReBlockId = [regex]'\s+\^([A-Za-z0-9-]+)\s*$'
 $script:ReZone = [regex]'(?i)\[zone::([^\]]*)\]'
 $script:ReXY = [regex]'(?i)\[xy::\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]'
+$script:ReGold = [regex]'(?i)\[gold::\s*(\d{1,7})\s*g?\s*\]'
+$script:ReItem = [regex]'(?i)\[item::\s*(\d{1,9})(?:\s*x\s*(\d{1,7}))?\s*\]'
 $script:ReTag = [regex]'(^|\s)#([\p{L}\p{N}_/-]+)'
 
 function Read-TaskText([string]$body) {
@@ -297,6 +324,15 @@ function Read-TaskText([string]$body) {
     $x = [double]::Parse($m.Groups[1].Value, $script:Inv); $y = [double]::Parse($m.Groups[2].Value, $script:Inv)
     $rest = $script:ReXY.Replace($rest, ' ', 1)
   }
+  $track = $null
+  $m = $script:ReGold.Match($rest)
+  if ($m.Success) { $track = Get-CleanTrack "gold $([long]$m.Groups[1].Value)"; $rest = $script:ReGold.Replace($rest, ' ', 1) }
+  $m = $script:ReItem.Match($rest)
+  if ($m.Success) {
+    $count = if ($m.Groups[2].Success) { [long]$m.Groups[2].Value } else { 1 }
+    if (-not $track) { $track = Get-CleanTrack "item $([long]$m.Groups[1].Value) $count" }
+    $rest = $script:ReItem.Replace($rest, ' ', 1)
+  }
   $tags = New-Object 'System.Collections.Generic.List[string]'
   $rest = $script:ReTag.Replace($rest, [Text.RegularExpressions.MatchEvaluator] {
       param($mm)
@@ -307,7 +343,7 @@ function Read-TaskText([string]$body) {
       if (-not $dupe) { $tags.Add($tag) }
       return $mm.Groups[1].Value
     })
-  @{ id = $id; text = ($rest -replace '\s+', ' ').Trim(); tags = $tags.ToArray(); zone = $zone; x = $x; y = $y }
+  @{ id = $id; text = ($rest -replace '\s+', ' ').Trim(); tags = $tags.ToArray(); zone = $zone; x = $x; y = $y; track = $track }
 }
 
 function Read-Markdown([string]$src) {
@@ -368,6 +404,8 @@ function Format-TodoLine($item) {
   $zone = if ($item.zone) { (Get-OneLine ([string]$item.zone)) -replace '[\[\]]', '' } else { '' }
   if ($zone) { $parts.Add("[zone:: $zone]") }
   if ($null -ne $item.x -and $null -ne $item.y) { $parts.Add("[xy:: $(Format-Num (Round1 $item.x)), $(Format-Num (Round1 $item.y))]") }
+  $tf = Format-TrackField $item['track']
+  if ($tf) { $parts.Add($tf) }
   $parts.Add('^' + $item.id)
   $box = if ($item.done) { 'x' } else { ' ' }
   "- [$box] $($parts -join ' ')"
@@ -379,7 +417,7 @@ function ConvertTo-TodoItem($md, [string]$id, $ref) {
   if ($md.zone -and $null -ne $ref -and $ref.zone -ceq $md.zone) { $mapID = $ref.mapID }
   @{
     id = $id; text = $md.text; tags = @($md.tags); category = $md.category; done = [bool]$md.done
-    deleted = $null; zone = $md.zone; mapID = $mapID; x = $md.x; y = $md.y
+    deleted = $null; zone = $md.zone; mapID = $mapID; x = $md.x; y = $md.y; track = $md['track']
     created = $(if ($null -ne $ref) { $ref.created } else { 0 }); updated = $(if ($null -ne $ref) { $ref.updated } else { 0 })
   }
 }

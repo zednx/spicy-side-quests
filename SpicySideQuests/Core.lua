@@ -116,9 +116,11 @@ function ns.ParseInput(input)
 	return text, tags, loc
 end
 
--- Inverse of ParseInput, used to prefill the edit box.
+-- Inverse of ParseInput, used to prefill the edit box (an item goal's count as "x150").
 function ns.FormatInput(item)
 	local parts = { item.text }
+	local count = ns.CleanTrack(item.track) and item.track:match("^item %d+ (%d+)$")
+	if count and count ~= "1" then parts[#parts + 1] = "x" .. count end
 	for _, tag in ipairs(item.tags or {}) do
 		parts[#parts + 1] = "#" .. tag
 	end
@@ -161,7 +163,10 @@ function ns:ApplyLocation(item, loc)
 	end
 end
 
-function ns:AddItem(input, category)
+-- input may hold item links (see ExtractGoal in Track.lua); track: a goal to use instead.
+function ns:AddItem(input, category, track)
+	local found
+	input, found = self.ExtractGoal(input)
 	local text, tags, loc = self.ParseInput(input)
 	if text == "" then return nil end
 	local t = now()
@@ -171,6 +176,7 @@ function ns:AddItem(input, category)
 		tags = tags,
 		category = self:EnsureCategory(category),
 		done = false,
+		track = self.CleanTrack(track) or found,
 		created = t,
 		updated = t,
 	}
@@ -184,9 +190,11 @@ end
 function ns:EditItem(id, input, category)
 	local item = self.db.items[id]
 	if not item then return end
+	local track
+	input, track = self.ExtractGoal(input, item.track)
 	local text, tags, loc = self.ParseInput(input)
 	if text == "" then return end
-	item.text, item.tags = text, tags
+	item.text, item.tags, item.track = text, tags, track
 	item.category = self:EnsureCategory(category)
 	item.zone, item.mapID, item.x, item.y = nil, nil, nil, nil
 	self:ApplyLocation(item, loc)
@@ -351,6 +359,7 @@ function ns:MergeInbox(inbox)
 					mapID = coord(src.mapID, 1, 1e6),
 					x = coord(src.x, 0, 100),
 					y = coord(src.y, 0, 100),
+					track = self.CleanTrack(src.track),
 					created = tonumber(src.created) or (cur and cur.created) or now(),
 					updated = tonumber(src.updated) or now(),
 				}

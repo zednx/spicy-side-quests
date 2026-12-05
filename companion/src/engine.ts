@@ -4,7 +4,7 @@
 import { parseAssignments, toLua, type LuaValue } from "./lua.ts";
 import { cleanCategory, mdItems, parseMarkdown, renderMarkdown } from "./markdown.ts";
 import { merge } from "./merge.ts";
-import { DEFAULT_CATEGORY, dict, isValidId, now, oneLine, own, type Item } from "./types.ts";
+import { cleanTrack, DEFAULT_CATEGORY, dict, isValidId, now, oneLine, own, type Item } from "./types.ts";
 
 export const ADDON = "SpicySideQuests";
 
@@ -196,6 +196,7 @@ export function parseGame(text: string | undefined): GameData {
         mapID: num(v.mapID),
         x: num(v.x),
         y: num(v.y),
+        track: cleanTrack(v.track),
         created: num(v.created) ?? 0,
         updated: num(v.updated) ?? 0,
       };

@@ -129,6 +129,8 @@ local function register(obj, fn)
 	fn(obj, t, t.flat and true or false)
 end
 
+ns.RegisterStyle = register
+
 -- (the third argument styles get: true for our flat controls, Spicy and Modern)
 function ns:ApplyTheme()
 	local t = self:Theme()

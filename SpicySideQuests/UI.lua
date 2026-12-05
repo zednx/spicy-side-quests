@@ -17,6 +17,16 @@ local MUTED = "|cffa89c8f"
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 local PIN = "Interface\\Icons\\INV_Misc_Map_01"
 local PLACEHOLDER = "New side quest...  #tag  @place"
+-- The composer's kinds of side quest (chips above the input)
+local GOAL_MODES = {
+	{ key = "note", label = "Note", icon = "Interface\\Icons\\INV_Misc_Note_01",
+		placeholder = PLACEHOLDER },
+	{ key = "gold", label = "Gold", icon = "Interface\\MoneyFrame\\UI-GoldIcon",
+		placeholder = "Gold to reach, e.g. 500  (or: Save for the mount 5000)" },
+	{ key = "item", label = "Item", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+		placeholder = "Shift-click an item, then x20 for a count" },
+}
+local goalMode = "note"
 local OVERLAY_LINES = 8 -- open side quests the overlay lists
 
 local function S() return ns.db.settings end
@@ -125,6 +135,23 @@ local function itemText(text, tags, zone, coords, done)
 	return out
 end
 
+-- Escaped text with a tracked item's name in its quality colour (the whole text when the
+-- name isn't in it).
+local function goalText(text, goal)
+	local esc = escape(text)
+	local coloured = ns.QualityName(goal)
+	if not coloured then return esc end
+	local name = escape(goal.name)
+	local at = esc:find(name, 1, true)
+	if at then return esc:sub(1, at - 1) .. coloured .. esc:sub(at + #name) end
+	return esc .. " " .. coloured
+end
+
+-- What a goal adds to the "Adds:" line and the overlay: icon, name, count.
+local function inlineIcon(path, size)
+	return path and ("|T" .. path .. ":" .. (size or 14) .. ":" .. (size or 14) .. "|t ") or ""
+end
+
 ---------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------
@@ -194,6 +221,16 @@ local function createRow(i)
 	-- completed side quests are struck through
 	row.strike = row:CreateTexture(nil, "OVERLAY")
 	row.strike:SetHeight(1)
+	-- goals: the item's (or gold) icon, "28 / 150" on the right and a thin bar underneath
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.progress = row:CreateFontString(nil, "ARTWORK")
+	row.progress:SetFontObject(rowFont)
+	row.progress:SetJustifyH("RIGHT")
+	row.barBg = row:CreateTexture(nil, "BORDER")
+	row.barBg:SetHeight(2)
+	row.bar = row:CreateTexture(nil, "ARTWORK")
+	row.bar:SetHeight(2)
 
 	row:SetScript("OnClick", function(self, button)
 		if self.header then
@@ -237,6 +274,10 @@ local function layoutRow(row, data, rowH, width)
 	row.item, row.header = data.item, data.header
 	row.label:ClearAllPoints()
 	row.strike:Hide()
+	row.icon:Hide()
+	row.progress:Hide()
+	row.barBg:Hide()
+	row.bar:Hide()
 
 	if data.header then
 		row:SetHeight(rowH)
@@ -281,16 +322,44 @@ local function layoutRow(row, data, rowH, width)
 
 	-- Label: fixed width so wrapped height can be measured; first line centred on the checkbox.
 	local wrap = s.wrap ~= false
+	local goal = ns:Goal(item)
+	local textY = -math.max(0, math.floor((box - s.fontSize) / 2))
+	local left = box + 4
+	if goal then
+		row.icon:SetTexture(goal.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+		row.icon:SetSize(box - 2, box - 2)
+		row.icon:ClearAllPoints()
+		row.icon:SetPoint("TOPLEFT", row.check, "TOPRIGHT", 4, -1)
+		row.icon:SetDesaturated(item.done)
+		row.icon:SetAlpha(item.done and 0.6 or 1)
+		row.icon:Show()
+		left = left + box + 2
+	end
 	row.label:SetFontObject(rowFont)
 	row.label:SetWordWrap(wrap)
 	if row.label.SetNonSpaceWrap then row.label:SetNonSpaceWrap(wrap) end
-	row.label:SetPoint("TOPLEFT", row.check, "TOPRIGHT", 4, -math.max(0, math.floor((box - s.fontSize) / 2)))
+	row.label:SetPoint("TOPLEFT", row, "TOPLEFT", left, textY - 1)
 	local iconsW = hasLoc and 34 or 18
-	local labelW = math.max(40, width - box - 4 - iconsW - 6)
+	local progressW = 0
+	local counted = goal and (goal.kind == "gold" or goal.need > 1)
+	if counted then
+		local c = item.done and { 0.5, 0.5, 0.5 } or t.header
+		row.progress:SetText(ns.GoalText(goal))
+		row.progress:SetTextColor(c[1], c[2], c[3])
+		row.progress:ClearAllPoints()
+		row.progress:SetPoint("TOPRIGHT", row, "TOPRIGHT", -36, textY - 1)
+		row.progress:Show()
+		progressW = math.ceil(row.progress:GetStringWidth() or 0) + 8
+	end
+	local labelW = math.max(40, width - left - (progressW > 0 and 34 or iconsW) - 6 - progressW)
 	row.label:SetWidth(labelW)
 
 	local coords = item.x and item.y and string.format("%.1f, %.1f", item.x, item.y) or nil
 	local text = itemText(item.text, item.tags, item.zone, coords, item.done)
+	if goal and goal.name and not item.done then
+		-- the item's name in its rarity colour
+		text = goalText(item.text, goal) .. text:sub(#escape(item.text) + 1)
+	end
 	row.label:SetText(item.done and (DONE_COLOR .. text .. "|r") or text)
 
 	local h = rowH
@@ -299,6 +368,24 @@ local function layoutRow(row, data, rowH, width)
 		local textH = row.label:GetStringHeight() or 0
 		h = math.max(rowH, math.ceil(textH + (rowH - s.fontSize)))
 		lines = math.floor(textH / s.fontSize + 0.3)
+	end
+	-- the progress bar (open goals)
+	if counted and not item.done then
+		h = h + 4
+		local barW = math.max(10, width - left - 22)
+		row.barBg:ClearAllPoints()
+		row.barBg:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", left, 2)
+		row.barBg:SetWidth(barW)
+		row.barBg:SetColorTexture(1, 1, 1, 0.08)
+		row.barBg:Show()
+		local frac = math.min(1, goal.have / goal.need)
+		if frac > 0 then
+			row.bar:ClearAllPoints()
+			row.bar:SetPoint("BOTTOMLEFT", row.barBg, "BOTTOMLEFT", 0, 0)
+			row.bar:SetWidth(math.max(1, barW * frac))
+			ns.Gradient(row.bar, t.accent, t.header)
+			row.bar:Show()
+		end
 	end
 	-- strike through a completed one-line side quest
 	if item.done and lines <= 1 then
@@ -332,7 +419,14 @@ local function updateMini()
 		local line = overlay.lines[i]
 		local item = items[i]
 		if item then
-			line:SetText(itemText(item.text, item.tags, item.zone, nil, false))
+			local goal = ns:Goal(item)
+			local text = itemText(item.text, item.tags, item.zone, nil, false)
+			if goal then
+				local t = ns:Theme()
+				text = inlineIcon(goal.icon, 14) .. goalText(item.text, goal) .. text:sub(#escape(item.text) + 1)
+					.. "  " .. hex(t.header) .. ns.GoalText(goal) .. "|r"
+			end
+			line:SetText(text)
 			line:Show()
 			n = i
 		else
@@ -441,17 +535,52 @@ local function updatePreview()
 			or ("Enter adds it to " .. escape(cat))) .. "|r")
 		return
 	end
-	local text, tags, loc = ns.ParseInput(raw)
+	local input, track = ns.ExtractGoal(raw, editingId and ns.db.items[editingId] and ns.db.items[editingId].track)
+	if not track and goalMode == "gold" and not editingId then
+		local goldText, goldTrack = ns.GoldInput(input)
+		if goldTrack then input, track = goldText, goldTrack end
+	end
+	local text, tags, loc = ns.ParseInput(input)
 	if text == "" then text = "..." end
 	local zone = loc and (loc.zone or (loc.here and "here")) or nil
 	local coords = loc and loc.x and string.format("%.1f, %.1f", loc.x, loc.y) or nil
-	f.preview:SetText(t.count .. (editingId and "Saves: " or "Adds: ") .. "|r" ..
-		itemText(text, tags, zone, coords, false) .. "  " .. t.count .. "in " .. escape(cat) .. "|r")
+	local body = itemText(text, tags, zone, coords, false)
+	local goal = track and ns:Goal({ track = track })
+	local extra = "  " .. t.count .. "in " .. escape(cat) .. "|r"
+	if goal then
+		body = inlineIcon(goal.icon, 14) .. goalText(text, goal) .. body:sub(#escape(text) + 1)
+		local what = goal.kind == "gold" and ("tracks your gold · you have " .. goal.have)
+			or ((goal.need > 1 and ("x" .. goal.need .. " · ") or "") .. "tracks your bags · you have " .. goal.have)
+		extra = "  " .. hex(t.header) .. what .. "|r"
+	elseif goalMode == "item" and not editingId then
+		extra = "  " .. t.count .. "· shift-click an item to track it|r"
+	elseif goalMode == "gold" and not editingId then
+		extra = "  " .. t.count .. "· type an amount, e.g. 500|r"
+	end
+	f.previewBox:SetShown(goal ~= nil)
+	if goal then f.previewBox.redraw(f.previewBox) end
+	f.preview:SetText(t.count .. (editingId and "Saves: " or "Adds: ") .. "|r" .. body .. extra)
+end
+
+-- Picks Note / Gold / Item above the input.
+local function setGoalMode(key)
+	goalMode = key
+	for _, b in pairs(f.chips) do b.selected = b.key == key end
+	if not editingId then
+		for _, m in ipairs(GOAL_MODES) do
+			if m.key == key then f.textBox.placeholder:SetText(m.placeholder) end
+		end
+		f.textBox:UpdatePlaceholder()
+	end
+	ns:ApplyTheme()
+	updatePreview()
 end
 
 local function endEdit()
 	editingId = nil
-	f.textBox.placeholder:SetText(PLACEHOLDER)
+	for _, m in ipairs(GOAL_MODES) do
+		if m.key == goalMode then f.textBox.placeholder:SetText(m.placeholder) end
+	end
 	f.textBox:SetText("")
 	f.textBox:UpdatePlaceholder()
 	f.add:SetText("Add")
@@ -484,7 +613,12 @@ local function submit()
 		endEdit()
 		f.textBox:ClearFocus()
 	else
-		ns:AddItem(text, cat)
+		local track
+		if goalMode == "gold" and not text:find("|Hitem:") then
+			local goldText, goldTrack = ns.GoldInput(text)
+			if goldTrack then text, track = goldText, goldTrack end
+		end
+		ns:AddItem(text, cat, track)
 		f.textBox:SetText("")
 	end
 	updatePreview()
@@ -595,6 +729,7 @@ function ns:ResetPosition()
 end
 
 -- Places what depends on the theme's title bar height.
+local LIST_BOTTOM = 114
 local function layoutHeader()
 	local t = ns:Theme()
 	local h = t.headerH
@@ -611,7 +746,7 @@ local function layoutHeader()
 	f.filterBox:SetPoint("RIGHT", f.viewOpen, "LEFT", -6, 0)
 	list:ClearAllPoints()
 	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(h + 36))
-	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 92)
+	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, LIST_BOTTOM)
 end
 
 function ns:ApplySettings()
@@ -632,6 +767,8 @@ function ns:ApplySettings()
 	mini.badge:SetVertexColor(t.accent[1], t.accent[2], t.accent[3], 1)
 	overlay.edge:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], 1)
 	f.divider:SetColorTexture(t.border[1], t.border[2], t.border[3], t.flat and 0.8 or 0)
+	for _, d in ipairs(f.previewBox.dashes) do d:SetColorTexture(t.header[1], t.header[2], t.header[3], 0.45) end
+	f.previewBox.bg:SetColorTexture(t.header[1], t.header[2], t.header[3], 0.05)
 
 	f.grip:SetShown(not s.locked)
 	updatePreview()
@@ -891,9 +1028,44 @@ function ns:CreateUI()
 	f.preview:SetPoint("BOTTOMRIGHT", -18, 12)
 	f.preview:SetJustifyH("LEFT")
 	f.preview:SetWordWrap(false)
+	-- a dashed box around the "Adds:" line when it tracks something
+	f.previewBox = CreateFrame("Frame", nil, f)
+	f.previewBox:SetPoint("BOTTOMLEFT", 8, 5)
+	f.previewBox:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -14, 29)
+	f.previewBox.bg = f.previewBox:CreateTexture(nil, "BACKGROUND")
+	f.previewBox.bg:SetAllPoints()
+	f.previewBox.dashes = {}
+	local function dashes(box)
+		local w, h = box:GetWidth() or 0, box:GetHeight() or 0
+		if w < 10 then return end
+		local n, i = 0, 0
+		local function dash(point, x, y, dw, dh)
+			i = i + 1
+			local d = box.dashes[i]
+			if not d then
+				d = box:CreateTexture(nil, "BORDER")
+				box.dashes[i] = d
+				local t = ns:Theme()
+				d:SetColorTexture(t.header[1], t.header[2], t.header[3], 0.45)
+			end
+			d:ClearAllPoints()
+			d:SetPoint(point, box, point, x, y)
+			d:SetSize(dw, dh)
+			d:Show()
+		end
+		for x = 0, w - 4, 8 do dash("TOPLEFT", x, 0, 4, 1); dash("BOTTOMLEFT", x, 0, 4, 1) end
+		for y = 0, h - 4, 8 do dash("TOPLEFT", 0, -y, 1, 4); dash("TOPRIGHT", 0, -y, 1, 4) end
+		for j = i + 1, #box.dashes do box.dashes[j]:Hide() end
+		n = i
+		return n
+	end
+	f.previewBox.redraw = dashes
+	f.previewBox:SetScript("OnSizeChanged", dashes)
+	f.previewBox:SetScript("OnShow", dashes)
+	f.previewBox:Hide()
 
 	f.hints = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	f.hints:SetPoint("BOTTOMLEFT", f.preview, "TOPLEFT", 0, 7)
+	f.hints:SetPoint("BOTTOMLEFT", f.preview, "TOPLEFT", 0, 9)
 	f.hints:SetText("|cffd0c4b8#|r tag     |cffd0c4b8@|r place     ")
 	f.here = CreateFrame("Button", nil, f)
 	f.here:SetSize(48, 14)
@@ -917,6 +1089,9 @@ function ns:CreateUI()
 		GameTooltip:Show()
 	end)
 	f.here:SetScript("OnLeave", GameTooltip_Hide)
+	f.linkHint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	f.linkHint:SetPoint("LEFT", f.here, "RIGHT", 8, 0)
+	f.linkHint:SetText("|cffd0c4b8Shift-click|r an item to link it")
 
 	f.catBox = makeEditBox(f, "Category", 60, 26)
 	f.catBox:SetWidth(96)
@@ -947,10 +1122,10 @@ function ns:CreateUI()
 	f.catDrop:SetScript("OnLeave", GameTooltip_Hide)
 
 	f.add = makeButton(f, "Add", 52, 26, true)
-	f.add:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 51)
+	f.add:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 53)
 	f.add:SetScript("OnClick", submit)
 
-	f.textBox = makeEditBox(f, PLACEHOLDER, 300, 26)
+	f.textBox = makeEditBox(f, PLACEHOLDER, 600, 26)
 	f.textBox:SetPoint("LEFT", f.catBox, "RIGHT", 12, 0)
 	f.textBox:SetPoint("RIGHT", f.add, "LEFT", -6, 0)
 	f.textBox:SetScript("OnEnterPressed", submit)
@@ -963,10 +1138,61 @@ function ns:CreateUI()
 	f.catList = createCategoryList()
 	f.catDrop:SetScript("OnClick", f.catList.Toggle)
 
+	-- Note / Gold / Item chips above the input
+	f.chips = {}
+	local prevChip
+	for _, m in ipairs(GOAL_MODES) do
+		local b = makeButton(f, "", 58, 20)
+		b.key = m.key
+		-- our own label, so the icon and the text are centred together
+		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.label:SetPoint("CENTER", 8, 0)
+		b.label:SetText(m.label)
+		b.icon = b:CreateTexture(nil, "OVERLAY")
+		b.icon:SetTexture(m.icon)
+		b.icon:SetSize(12, 12)
+		b.icon:SetPoint("RIGHT", b.label, "LEFT", -4, 0)
+		if m.key ~= "gold" then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+		ns.RegisterStyle(b.label, function(label, t, flat)
+			if b.selected then label:SetTextColor(1, 1, 1)
+			elseif flat then local c = t.text or { 0.93, 0.90, 0.87 }; label:SetTextColor(c[1], c[2], c[3])
+			else label:SetTextColor(1, 0.82, 0) end
+		end)
+		if prevChip then
+			b:SetPoint("LEFT", prevChip, "RIGHT", 4, 0)
+		else
+			b:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5, 7)
+		end
+		b:SetScript("OnClick", function()
+			setGoalMode(m.key)
+			f.textBox:SetFocus()
+		end)
+		f.chips[m.key] = b
+		prevChip = b
+	end
+	f.chips.note.selected = true
+
+	-- Shift-clicking an item (bags, chat, loot...) while the input has focus links it there,
+	-- as it does in the chat box.
+	local lastLink, lastTime
+	local function insertLink(link)
+		if not (built and f:IsShown() and f.textBox:HasFocus() and type(link) == "string") then return end
+		local now = GetTime and GetTime() or 0
+		if link == lastLink and lastTime == now then return end -- both hooks fired for one click
+		lastLink, lastTime = link, now
+		f.textBox:Insert(link)
+		if link:find("|Hitem:") and goalMode ~= "item" then setGoalMode("item") end
+	end
+	if hooksecurefunc then
+		if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", insertLink) end
+		if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", insertLink) end
+	end
+	ns.InsertLink = insertLink -- (tests)
+
 	-- List
 	list = CreateFrame("Frame", nil, f)
 	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -60) -- (moved by layoutHeader)
-	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 92)
+	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, LIST_BOTTOM)
 	list:EnableMouseWheel(true)
 	list:SetScript("OnMouseWheel", function(_, delta)
 		if delta < 0 and atEnd then return end -- already showing the last row
@@ -978,8 +1204,8 @@ function ns:CreateUI()
 
 	-- a thin line between the list and the composer (flat themes)
 	f.divider = f:CreateTexture(nil, "BORDER")
-	f.divider:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 1, 89)
-	f.divider:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -1, 89)
+	f.divider:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 1, LIST_BOTTOM - 3)
+	f.divider:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -1, LIST_BOTTOM - 3)
 	f.divider:SetHeight(1)
 
 	f.scrollInfo = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")

@@ -9,6 +9,8 @@ export interface Item {
   mapID?: number;
   x?: number;
   y?: number;
+  /** A goal the game tracks: "gold 500" or "item 12590 150" (see cleanTrack). */
+  track?: string;
   created: number; // unix seconds
   updated: number; // unix seconds
 }
@@ -44,8 +46,22 @@ export function sameContent(a: Item, b: Item): boolean {
     a.tags.join(" ").toLowerCase() === b.tags.join(" ").toLowerCase() &&
     (a.zone ?? "") === (b.zone ?? "") &&
     round(a.x) === round(b.x) &&
-    round(a.y) === round(b.y)
+    round(a.y) === round(b.y) &&
+    (a.track ?? "") === (b.track ?? "")
   );
+}
+
+/**
+ * A tracked goal in its canonical form, or undefined: "gold <amount>" or
+ * "item <itemID> <count>". The same rule as the addon (Core.lua) and the PowerShell edition.
+ */
+export function cleanTrack(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const g = /^gold (\d{1,7})$/.exec(v);
+  if (g && Number(g[1]) > 0) return `gold ${Number(g[1])}`;
+  const i = /^item (\d{1,9}) (\d{1,7})$/.exec(v);
+  if (i && Number(i[1]) > 0 && Number(i[2]) > 0) return `item ${Number(i[1])} ${Number(i[2])}`;
+  return undefined;
 }
 
 const round = (v?: number) => (v === undefined ? undefined : Math.round(v * 10) / 10);

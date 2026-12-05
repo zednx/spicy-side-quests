@@ -211,7 +211,7 @@ function layout() {
   function textHtml(text, px) {
     const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let out = '', open = 0;
-    const re = /\|c([0-9a-fA-F]{8})|\|r|\|T([^|]*)\|t|\|\||\|n/g;
+    const re = /\|c([0-9a-fA-F]{8})|\|r|\|T([^|]*)\|t|\|H[^|]*\|h|\|h|\|\||\|n/g;
     let last = 0, m;
     text = String(text);
     while ((m = re.exec(text))) {
@@ -224,6 +224,7 @@ function layout() {
         const s = (Number(size) || px) * 1;
         out += src ? `<img src="${src}" style="width:${s}px;height:${s}px;vertical-align:middle">` : `<span style="display:inline-block;width:${s}px"></span>`;
       }
+      else if (m[0][1] === 'H' || m[0] === '|h') { /* hyperlinks: shown as their text */ }
       else if (m[0] === '||') out += '|';
       else out += '<br>';
       last = re.lastIndex;
@@ -232,10 +233,30 @@ function layout() {
     while (open--) out += '</span>';
     return out;
   }
+  // Stand-ins for WoW's item icons and the gold coin (the game's own art isn't here)
+  const ICON_STANDINS = [
+    [/ui-goldicon/, null],
+    [/inv_sword/, ['⚔', '#5a2a6e', '#2a1033']],
+    [/inv_fabric/, ['🧵', '#6b5a3a', '#2f2618']],
+    [/inv_potion|inv_alchemy|flask/, ['⚗', '#2d5a7a', '#10283a']],
+    [/inv_misc_bag/, ['👜', '#6a4a2a', '#2e1e10']],
+    [/inv_misc_note/, ['📜', '#6a5a40', '#2e2618']],
+    [/inv_shoulder/, ['🛡', '#3a3a5a', '#16162a']],
+    [/questionmark/, ['?', '#555', '#222']],
+  ];
+  function iconSvg(p) {
+    for (const [re, v] of ICON_STANDINS) {
+      if (!re.test(p)) continue;
+      const svg = v ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${v[1]}"/><stop offset="1" stop-color="${v[2]}"/></linearGradient></defs><rect width="32" height="32" rx="3" fill="url(#g)" stroke="#000" stroke-width="1.5"/><text x="16" y="23" font-size="19" text-anchor="middle" font-family="Noto Color Emoji, sans-serif" fill="#eee">${v[0]}</text></svg>`
+        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#e8b830" stroke="#8a6410" stroke-width="2.5"/><circle cx="13" cy="12" r="4" fill="#fbe38a"/></svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+    return null;
+  }
   function mediaUrl(file) {
     const p = String(file).replace(/\\/g, '/').toLowerCase();
     const m = p.match(/interface\/addons\/spicysidequests\/media\/(.+?)(\.tga|\.blp|\.png)?$/);
-    return m ? MEDIA_URL.replace('%s', m[1]) : null;
+    return m ? MEDIA_URL.replace('%s', m[1]) : iconSvg(p);
   }
   function styleText(el, o, f) {
     el.style.fontFamily = f.family;
@@ -333,6 +354,9 @@ function layout() {
     if (/ui-chaticon-minimize/.test(p)) return glyph('–', grey, 0.9);
     if (/inv_misc_gear/.test(p)) return glyph('⚙', grey, 0.9);
     if (/inv_misc_map_01/.test(p)) return glyph('📍', grey, 0.75);
+    const icon = iconSvg(p);
+    if (icon) { el.style.background = `center / contain no-repeat url("${icon}")`;
+      if (o.desat) el.style.filter = 'grayscale(1)'; return true; }
     if (/chatframeexpandarrow/.test(p)) return glyph('▸', css(tint), 1.1);
     if (/sizegrabber/.test(p)) return glyph('◢', 'rgba(160,150,140,0.5)', 0.8);
     const raid = p.match(/ui-raidtargetingicon_(\d)/);
@@ -379,7 +403,7 @@ function layout() {
         const t = document.createElement('div');
         t.className = 't';
         styleText(t, o, fontOf(o));
-        t.style.whiteSpace = 'pre';
+        t.style.whiteSpace = 'pre'; t.style.display = 'block';
         t.style.overflow = 'hidden';
         t.style.position = 'absolute';
         const button = o.name === 'Button';

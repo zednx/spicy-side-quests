@@ -529,8 +529,8 @@ do
 	for _, it in pairs(ns.db.items) do if it.text == "Get 500 gold" and not it.deleted then added = it end end
 	check("Add button adds it", added and added.category == "Gold" and added.zone == "Tanaris")
 	check("and clears the input", win.textBox:GetText() == "" and win.preview:GetText():find("Enter adds it to Gold", 1, true))
-	win.textBox:SetText("Evil |Hitem:1|h[x]|h")
-	check("Adds line escapes pipes", win.preview:GetText():find("||Hitem", 1, true))
+	win.textBox:SetText("Evil |cff00ff00green")
+	check("Adds line escapes pipes", win.preview:GetText():find("||cff00ff00", 1, true))
 	win.textBox:SetText("")
 	win.catList.Toggle()
 	check("category list opens", win.catList:IsShown())
@@ -560,6 +560,96 @@ do
 	ns:SetMinimized(true)
 	check("chilli shows its count", icon:IsShown() and tonumber(icon.count:GetText()) ~= nil)
 	ns:SetMinimized(false)
+end
+
+-- Tracked goals: items in your bags and gold
+do
+	local ITEMS = {
+		[12590] = { "Felstriker", 4, "Interface\\Icons\\INV_Sword_1" },
+		[14047] = { "Runecloth", 1, "Interface\\Icons\\INV_Fabric_1" },
+	}
+	local bags = { [14047] = 28 }
+	local money = 226 * 10000
+	C_Item = {
+		GetItemInfo = function(id)
+			local i = ITEMS[id]
+			if i then return i[1], nil, i[2], nil, nil, nil, nil, nil, nil, i[3] end
+		end,
+		GetItemCount = function(id) return bags[id] or 0 end,
+		GetItemIconByID = function(id) return ITEMS[id] and ITEMS[id][3] end,
+	}
+	function GetMoney() return money end
+	local played = 0
+	SOUNDKIT = { UI_QUEST_ROLLING_FORWARD_01 = 1 }
+	function PlaySound() played = played + 1 end
+
+	check("CleanTrack keeps valid goals", ns.CleanTrack("item 014047 0150") == "item 14047 150"
+		and ns.CleanTrack("gold 500") == "gold 500")
+	check("CleanTrack drops bad ones", not ns.CleanTrack("gold 0") and not ns.CleanTrack("item 1")
+		and not ns.CleanTrack("gold 12345678") and not ns.CleanTrack(5) and not ns.CleanTrack("rep 72"))
+
+	local link = "|cffa335ee|Hitem:12590::::::::60:::::|h[Felstriker]|h|r"
+	local text, track = ns.ExtractGoal("Farm " .. link .. " from Herod")
+	check("an item link becomes the goal", text == "Farm Felstriker from Herod" and track == "item 12590 1")
+	text, track = ns.ExtractGoal("|cnIQ1:|Hitem:14047::::|h[Runecloth]|h|r x150 for bandages")
+	check("x150 sets the count", text == "Runecloth for bandages" and track == "item 14047 150")
+	text, track = ns.ExtractGoal("Stack of 20x |Hitem:14047|h[Runecloth]|h")
+	check("20x works too", text == "Stack of Runecloth" and track == "item 14047 20")
+	text, track = ns.ExtractGoal("Learn |cff71d5ff|Hspell:133|h[Fireball]|h|r")
+	check("other links keep their name, no goal", text == "Learn Fireball" and track == nil)
+	text, track = ns.ExtractGoal("now x200", "item 14047 150")
+	check("editing keeps the goal and changes the count", text == "now" and track == "item 14047 200")
+
+	local t2, g2 = ns.GoldInput("500")
+	local t3, g3 = ns.GoldInput("Save for the mount 5000g")
+	check("gold input", t2 == "Get 500 gold" and g2 == "gold 500" and t3 == "Save for the mount" and g3 == "gold 5000"
+		and ns.GoldInput("no amount") == nil)
+
+	local cloth = ns:AddItem("|Hitem:14047|h[Runecloth]|h x150", "General")
+	local gold = ns:AddItem("Get 500 gold", "General", "gold 500")
+	local g = ns:Goal(cloth)
+	check("item progress from the bags", g.kind == "item" and g.have == 28 and g.need == 150
+		and g.name == "Runecloth" and ns.GoalText(g) == "28 / 150")
+	check("gold progress", ns.GoalText(ns:Goal(gold)) == "226 / 500 g")
+	check("rarity colour", ns.QualityName(ns:Goal({ track = "item 12590 1" })) == "|cffa335eeFelstriker|r")
+
+	ns:Refresh()
+	local row
+	for _, r in ipairs(mainWin.rows or {}) do if r.item == cloth.id or (r.data and r.data.item == cloth) then row = r end end
+	if row then
+		check("rows show the icon, count and bar", row.icon:IsShown() and row.progress:GetText() == "28 / 150" and row.barBg:IsShown())
+	end
+
+	check("not ticked off below the target", ns:CheckGoals() == 0 and not cloth.done)
+	bags[14047] = 150
+	money = 600 * 10000
+	check("ticked off once reached", ns:CheckGoals() == 2 and cloth.done and gold.done and played == 1)
+
+	-- the composer: Gold chip, shift-click linking
+	local win = mainWin
+	ns:ToggleUI(true)
+	win.chips.gold.scripts.OnClick(win.chips.gold)
+	win.textBox:SetText("750")
+	check("Gold chip: Adds line shows the goal", win.preview:GetText():find("Get 750 gold", 1, true)
+		and win.preview:GetText():find("tracks your gold", 1, true) and win.previewBox:IsShown())
+	win.add.scripts.OnClick(win.add)
+	local added
+	for _, it in pairs(ns.db.items) do if it.text == "Get 750 gold" and not it.deleted then added = it end end
+	check("Gold chip adds a gold goal", added and added.track == "gold 750")
+	win.chips.note.scripts.OnClick(win.chips.note)
+	win.textBox.HasFocus = function() return true end
+	win.textBox.Insert = function(self, s) self:SetText(self:GetText() .. s) end
+	ns.InsertLink(link)
+	check("shift-click links into the input and picks Item", win.textBox:GetText() == link and win.chips.item.selected)
+	check("Adds line: rarity colour and bags", win.preview:GetText():find("|cffa335eeFelstriker|r", 1, true)
+		and win.preview:GetText():find("tracks your bags", 1, true))
+	win.textBox:SetText("")
+	win.chips.note.scripts.OnClick(win.chips.note)
+	win.textBox.HasFocus = nil
+	for _, it in ipairs({ cloth, gold, added }) do ns:DeleteItem(it.id) end
+
+	-- the companion's track is checked when merged
+	check("markdown goals are checked", ns.CleanTrack("item 12590 x") == nil)
 end
 
 print = _G.print

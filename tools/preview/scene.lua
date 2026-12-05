@@ -41,7 +41,7 @@ end
 local KEYS = { "__name", "__w", "__h", "__wset", "__hset", "__scale", "__alpha", "__hid", "__layer", "__sub", "__level",
 	"__strata", "__color", "__tex", "__vc", "__grad", "__blend", "__bdc", "__bdb", "__text", "__font", "__fontSize",
 	"__flags", "__template", "__tc", "__so", "__jh", "__jv", "__ww", "__round", "__clip", "__vscroll", "__isRoot",
-	"__disabled", "__gname", "__nomouse", "__rot" }
+	"__disabled", "__gname", "__nomouse", "__rot", "__desat" }
 
 local function dump(path)
 	-- text drawn with a font object (SetFontObject): take the object's font, size and colour
@@ -98,7 +98,25 @@ for line in io.lines(root .. "/SpicySideQuests.toc") do
 end
 
 local name, theme = screen:match("^([%w]+):?(%w*)$")
--- sample side quests (plain notes for now; tracked goals come later)
+-- items and gold for tracked goals (names, qualities and icons as the game would give them)
+local ITEMS = {
+	[12590] = { "Felstriker", 4, "Interface\\Icons\\INV_Sword_43" },
+	[14047] = { "Runecloth", 1, "Interface\\Icons\\INV_Fabric_Linen_02" },
+	[13512] = { "Flask of Supreme Power", 1, "Interface\\Icons\\INV_Potion_41" },
+	[14513] = { "Pattern: Robe of the Archmage", 4, "Interface\\Icons\\INV_Misc_Note_01" },
+	[14112] = { "Felcloth Shoulders", 3, "Interface\\Icons\\INV_Shoulder_25" },
+}
+local BAGS = { [14047] = 28, [13512] = 1 }
+C_Item = {
+	GetItemInfo = function(id)
+		local i = ITEMS[id]
+		if i then return i[1], nil, i[2], nil, nil, nil, nil, nil, nil, i[3] end
+	end,
+	GetItemCount = function(id) return BAGS[id] or 0 end,
+	GetItemIconByID = function(id) return ITEMS[id] and ITEMS[id][3] end,
+}
+function GetMoney() return 226 * 10000 + 41 * 100 end
+-- sample side quests
 SpicySideQuestsDB = {
 	categories = { "Gold & Gear", "Professions", "Reputation" },
 	settings = { theme = theme ~= "" and theme or "spicy", spicyShown = true, view = "all",
@@ -116,12 +134,12 @@ local function add(text, cat, extra)
 	SpicySideQuestsDB.items[id] = item
 	table.insert(SpicySideQuestsDB.order, id)
 end
-add("Save 500 gold for the epic mount", "Gold & Gear", { tags = { "gold" } })
-add("Felstriker from Baron Rivendare", "Gold & Gear", { tags = { "strat" }, zone = "Stratholme" })
-add("Shadowcraft Spaulders", "Gold & Gear", { zone = "Scholomance" })
-add("Craft 2 Flasks of Supreme Power", "Professions", { tags = { "alchemy" } })
+add("Save for the epic mount", "Gold & Gear", { tags = { "gold" }, track = "gold 500" })
+add("Felstriker from Baron Rivendare", "Gold & Gear", { tags = { "strat" }, zone = "Stratholme", track = "item 12590 1" })
+add("Felcloth Shoulders", "Gold & Gear", { zone = "Scholomance", track = "item 14112 1", done = true })
+add("Flask of Supreme Power for Naxx", "Professions", { tags = { "alchemy" }, track = "item 13512 2" })
 add("Herbalism to 300", "Professions", { done = true })
-add("Farm 150 Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands" })
+add("Farm Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands", track = "item 14047 150" })
 add("Stormwind to Revered", "Reputation", { tags = { "rep" } })
 add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
 
@@ -136,6 +154,16 @@ local win = rawget(_G, "SpicySideQuestsFrame")
 if name == "typing" then
 	win.textBox:SetText("Get Thunderfury #legendary @Molten Core")
 	ns:Refresh()
+elseif name == "linking" then
+	-- shift-clicked an item into the input
+	win.textBox.HasFocus = function() return true end
+	win.textBox.Insert = function(self, s) self:SetText(self:GetText() .. s) end
+	win.textBox:SetText("Farm ")
+	ns.InsertLink("|cffa335ee|Hitem:12590::::::::60:::::|h[Felstriker]|h|r")
+	win.textBox:SetText(win.textBox:GetText() .. " #strat")
+elseif name == "gold" then
+	win.chips.gold.__scripts.OnClick(win.chips.gold)
+	win.textBox:SetText("Save for the mount 5000")
 elseif name == "categories" then
 	win.catList.Toggle()
 elseif name == "settings" then

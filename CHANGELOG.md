@@ -7,12 +7,15 @@
 - New: **Open / All / Done** next to the search box, to show only what's left, everything, or what you've finished.
 - Better input: a bigger box with an **Add** button, a list of your categories to pick from (the arrow in the category box; you can still type a new one, and Tab still completes), hints for `#tag`, `@place` and **here** (click it to add where you are), and a line underneath showing exactly what will be added, and where.
 - Minimise now shows your **open count** on the chilli, and its tooltip lists the first few side quests. Or pick **When minimised: Overlay** in `/ssq config`: your open side quests over the game world like a quest tracker, no frame or checkboxes; click it to open the window.
+- New: **tracked goals**. Pick **Item** above the input and **shift-click an item** (in your bags, chat, loot...) to link it, with `x150` for a count; or pick **Gold** and type an amount (`500`, or `Save for the mount 5000`). The side quest shows the item's icon, its name in its rarity colour, your progress (`28 / 150`, `226 / 500 g`) and a progress bar, and ticks itself off when you get there. Items count your bags and bank. The "Adds:" line shows the goal before you add it. The overlay shows progress too.
+- In the markdown file, goals are `[item:: 14047 x150]` and `[gold:: 500]` (the sync script, desktop app and Obsidian plugin all keep them).
 - Fix: a long placeholder could run past the edge of its box.
 
 ### Desktop app
 - The same **Spicy** look as the addon: the red-to-purple title bar with the Bangers title and your open count, gold category names, orange ticks.
 - **Open / All / Done** and a **search** box (text or `#tag`) above the list; click a category to collapse it. Both are remembered.
 - The input moved to the bottom like in game, with hints and an "Adds:" line showing exactly what will be added. `@Zone 52.1, 41.3` (or just `@Zone`) now saves the location, as in game.
+- Tracked goals show as a pill (`500 g`, `Item 14047 ×150`); editing a side quest keeps its goal. Progress and ticking off happen in game.
 
 ## v0.4.0
 

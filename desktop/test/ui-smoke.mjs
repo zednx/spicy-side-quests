@@ -27,7 +27,7 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 const now = Math.floor(Date.now() / 1000);
 const files = {
   "/home/me/.config/spicysidequests/config.json": JSON.stringify({ todoFile: "/home/me/notes/Side Quests.md", wowPath: "/wow/_forever_", account: "auto", pollSeconds: 1 }),
-  "/home/me/notes/Side Quests.md": "# Side Quests\n\n## Professions\n- [ ] Farm Arcanite #farming [zone:: Winterspring] [xy:: 63.2, 45.1] ^a1b2c3\n- [x] Learn Alchemy ^d4e5f6\n\n## Dungeons\n- [ ] Run SM Cathedral with the guild #group ^g7h8i9\n",
+  "/home/me/notes/Side Quests.md": "# Side Quests\n\n## Professions\n- [ ] Farm Arcanite #farming [zone:: Winterspring] [xy:: 63.2, 45.1] ^a1b2c3\n- [ ] Farm Runecloth [item:: 14047 x150] ^r1c2l3\n- [ ] Save for the epic mount [gold:: 500] ^g0l1d2\n- [x] Learn Alchemy ^d4e5f6\n\n## Dungeons\n- [ ] Run SM Cathedral with the guild #group ^g7h8i9\n",
   "/wow/_forever_/Interface/AddOns/SpicySideQuests/SpicySideQuests.toc": "",
   "/wow/_forever_/WTF/Account/ME/SavedVariables/SpicySideQuests.lua": `SpicySideQuestsDB = { items = { ["k2x9aa"] = { id = "k2x9aa", text = "Find the Un'Goro pylons", category = "Exploring", tags = { "explore" }, zone = "Un'Goro Crater", x = 44.2, y = 11.8, done = false, created = ${now}, updated = ${now} } } }`,
 };
@@ -101,6 +101,9 @@ try {
   check(true, "adding a side quest writes it to the file and gives it an id");
   await page.waitForFunction(() => (window.__fakeFiles.get("/wow/_forever_/Interface/AddOns/SpicySideQuests/Inbox.lua") ?? "").includes("Clear Scarlet Library"), null, { timeout: 5000 });
   check(true, "and syncs it to the game");
+
+  check((await page.locator("li", { hasText: "Farm Runecloth" }).locator(".goal").textContent()) === "Item 14047 ×150"
+    && (await page.locator("li", { hasText: "epic mount" }).locator(".goal").textContent()) === "500 g", "tracked goals show as pills");
 
   // tick one off
   await page.locator("li", { hasText: "Farm Arcanite" }).locator("input[type=checkbox]").check();

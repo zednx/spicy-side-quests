@@ -358,5 +358,34 @@ if ($nodeOk) {
 }
 else { Write-Host 'skip Node <-> PowerShell compatibility (Node 22.18+ not found)' }
 
+# --- Tracked goals ------------------------------------------------------------
+Test 'goals: [gold::] and [item::] fields parse, render and round-trip' {
+  $src = "## Gold${NL}- [ ] Save up [gold:: 500] ^g1${NL}- [ ] Get Felstriker [item:: 12590] ^i1${NL}- [ ] Get Runecloth #farming [item:: 14047 x150] ^i2${NL}- [ ] Odd [item:: 0 x5] ^i3${NL}"
+  $items = Get-MdItems (Read-Markdown $src)
+  Assert-Eq (@($items | ForEach-Object { [string]$_.track })) @('gold 500', 'item 12590 1', 'item 14047 150', '')
+  Assert-Eq $items[2].text 'Get Runecloth'
+  Assert-Eq (@($items[2].tags)) @('farming')
+  $full = @($items | ForEach-Object { New-Item2 @{ id = $_.id; text = $_.text; tags = @($_.tags); category = 'Gold'; track = $_.track } })
+  Assert-Eq (Format-Markdown (Read-Markdown $src) $full) $src 'unchanged lines stay byte for byte'
+  $full[2].track = 'item 14047 200'
+  Assert-True ((Format-Markdown (Read-Markdown $src) $full) -like '*Get Runecloth #farming `[item:: 14047 x200`] ^i2*') 'changed goal re-rendered'
+  $full[0].track = $null
+  Assert-True ((Format-Markdown (Read-Markdown $src) $full) -like "*- ``[ ``] Save up ^g1*") 'removed goal'
+}
+
+Test 'goals: only valid goals are read from the game' {
+  $f = Join-Path ([IO.Path]::GetTempPath()) ("wts-goal-" + [guid]::NewGuid() + '.lua')
+  [IO.File]::WriteAllText($f, 'SpicySideQuestsDB = { items = { a = { id = "a", text = "A", track = "item 12590 2" }, b = { id = "b", text = "B", track = "item 12590 2\n## Pwned" }, c = { id = "c", text = "C", track = "rm -rf" }, d = { id = "d", text = "D", track = 5 }, e = { id = "e", text = "E", track = "gold 007" } } }')
+  $g = (Read-GameData $f).items
+  Assert-Eq (@('a', 'b', 'c', 'd', 'e' | ForEach-Object { [string]$g[$_].track })) @('item 12590 2', '', '', '', 'gold 7')
+  Remove-Item -LiteralPath $f -Force
+}
+
+Test 'goals: a goal changed in markdown flows to the game' {
+  $res = Merge-Todos -Base (Map @{ a = (New-Item2 @{}) }) -Md @((New-Md @{ track = 'gold 50' })) -MdTime 300 -Game (Map @{ a = (New-Item2 @{}) }) -GameOrder @() -TombstoneDays 1e9
+  Assert-Eq $res.items[0].track 'gold 50'
+  Assert-Eq $res.items[0].updated 300
+}
+
 Write-Host "`n$($script:pass) passed, $($script:fail) failed"
 if ($script:fail -gt 0) { exit 1 }
