@@ -115,6 +115,30 @@ try {
 
   if (shots) await page.screenshot({ path: path.join(shots, "desktop-quests.png") });
 
+  // the input: the Adds line, @place
+  await page.fill(".add .cat", "Raids");
+  await page.fill(".add .grow", "Molten Core #raid @Blackrock Mountain 33.1, 84.5");
+  const adds = await page.textContent(".adds");
+  check(adds.includes("Molten Core") && adds.includes("#raid") && adds.includes("Blackrock Mountain 33.1, 84.5") && adds.includes("in Raids"), "the Adds line shows the parsed side quest");
+  if (shots) await page.screenshot({ path: path.join(shots, "desktop-typing.png") });
+  await page.click(".add button");
+  await page.waitForFunction(() => window.__fakeFiles.get("/home/me/notes/Side Quests.md").includes("Molten Core #raid [zone:: Blackrock Mountain] [xy:: 33.1, 84.5]"), null, { timeout: 5000 });
+  check(true, "@place is saved as zone and coordinates");
+
+  // Open / All / Done and search
+  await page.click(".segment button:has-text('Done')");
+  check((await page.locator("li", { hasText: "Farm Arcanite" }).count()) === 1 && (await page.locator("li", { hasText: "Molten Core" }).count()) === 0, "Done shows only completed");
+  await page.click(".segment button:has-text('Open')");
+  check((await page.locator("li", { hasText: "Farm Arcanite" }).count()) === 0 && (await page.locator("li", { hasText: "Molten Core" }).count()) === 1, "Open shows only open");
+  await page.click(".segment button:has-text('All')");
+  await page.fill(".top input", "#raid");
+  check((await page.locator("ul.quests li").count()) === 1, "search by tag");
+  await page.fill(".top input", "");
+  await page.click("h2:has-text('Raids')");
+  check((await page.locator("li", { hasText: "Molten Core" }).count()) === 0, "clicking a category collapses it");
+  await page.click("h2:has-text('Raids')");
+  check((await page.textContent("#open-count")).endsWith("open"), "the header shows the open count");
+
   // markdown tab
   await page.click("button[data-tab=markdown]");
   const value = await page.inputValue("textarea.editor");

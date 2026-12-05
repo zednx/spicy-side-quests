@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addTodo, deleteLine, editText, sections, StaleLine, toggleDone } from "../src/edit.ts";
+import { addTodo, deleteLine, editText, parseInput, sections, StaleLine, toggleDone } from "../src/edit.ts";
 import { pathOps } from "../src/tauri-fs.ts";
 
 const SRC = `---
@@ -76,4 +76,16 @@ test("path helpers for Windows and Linux", () => {
   assert.equal(l.join("/", "etc"), "/etc");
   assert.equal(l.dirname("/home/me/a.md"), "/home/me");
   assert.equal(l.dirname("/a.md"), "/");
+});
+
+test("the addon's @place input becomes zone and coordinate fields", () => {
+  const p = parseInput("Kill boars #farming #Quest @Durotar 52.1, 41.3");
+  assert.deepEqual([p.text, p.tags, p.zone, p.x, p.y, p.here], ["Kill boars", ["farming", "Quest"], "Durotar", 52.1, 41.3, false]);
+  assert.equal(parseInput("Go @Un'Goro Crater").zone, "Un'Goro Crater");
+  assert.ok(parseInput("Find chest @here").here);
+  assert.ok(parseInput("Coords @45 60").here && parseInput("Coords @45 60").zone === undefined);
+  const a = addTodo(SRC, "Raids", "Molten Core #raid @Blackrock Mountain 33.1, 84.5");
+  assert.ok(a.includes("- [ ] Molten Core #raid [zone:: Blackrock Mountain] [xy:: 33.1, 84.5]"));
+  assert.ok(addTodo(SRC, "Raids", "Chest @here").includes("- [ ] Chest\n"));
+  assert.ok(!addTodo(SRC, "Raids", "x @Zone]] [xy:: 1, 2").includes("Zone]]"));
 });

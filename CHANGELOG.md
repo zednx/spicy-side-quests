@@ -9,6 +9,11 @@
 - Minimise now shows your **open count** on the chilli, and its tooltip lists the first few side quests. Or pick **When minimised: Overlay** in `/ssq config`: your open side quests over the game world like a quest tracker, no frame or checkboxes; click it to open the window.
 - Fix: a long placeholder could run past the edge of its box.
 
+### Desktop app
+- The same **Spicy** look as the addon: the red-to-purple title bar with the Bangers title and your open count, gold category names, orange ticks.
+- **Open / All / Done** and a **search** box (text or `#tag`) above the list; click a category to collapse it. Both are remembered.
+- The input moved to the bottom like in game, with hints and an "Adds:" line showing exactly what will be added. `@Zone 52.1, 41.3` (or just `@Zone`) now saves the location, as in game.
+
 ## v0.4.0
 
 ### Addon

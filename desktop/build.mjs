@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import esbuild from "esbuild";
 
 mkdirSync("dist", { recursive: true });
-for (const f of ["index.html", "app.css", "chilli.png"]) copyFileSync(`src/${f}`, `dist/${f}`);
+for (const f of ["index.html", "app.css", "chilli.png", "Bangers.ttf", "Bangers-OFL.txt"]) copyFileSync(`src/${f}`, `dist/${f}`);
 await esbuild.build({
   entryPoints: ["src/main.ts"],
   bundle: true,

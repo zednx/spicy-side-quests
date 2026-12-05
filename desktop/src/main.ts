@@ -14,7 +14,7 @@ import {
   type State,
 } from "../../companion/src/engine.ts";
 import { dict, terminalSafe } from "../../companion/src/types.ts";
-import { addTodo, deleteLine, editText, sections, StaleLine, toggleDone, type Row } from "./edit.ts";
+import { addTodo, deleteLine, editText, parseInput, sections, StaleLine, toggleDone, type Row } from "./edit.ts";
 import { envInfo, pathOps, tauriFs, type EnvInfo } from "./tauri-fs.ts";
 
 const VERSION = "0.5.0";
@@ -212,6 +212,7 @@ function questRow(row: Row) {
     text,
     ...it.tags.map((t) => h("span", { class: "tag" }, "#" + t)),
     it.zone ? h("span", { class: "zone", title: "Location" }, it.x !== undefined ? `${it.zone} ${it.x}, ${it.y}` : it.zone) : null,
+    h("span", { class: "spacer" }),
     h("button", { class: "icon", title: "Delete", "aria-label": "Delete", onclick: () => confirm(`Delete "${it.text}"?`) && applyEdit((s) => deleteLine(s, row.line, row.raw)) }, "✕"),
   );
   text.addEventListener("click", () => {
@@ -237,13 +238,127 @@ function questRow(row: Row) {
   return li;
 }
 
-// The add box is built once per visit to the tab; syncs only redraw the list below it,
-// so text you're typing (or an item you're editing) is never wiped by a background sync.
-let questForm: { form: HTMLFormElement; cat: HTMLInputElement; text: HTMLInputElement; list: HTMLElement; datalist: HTMLDataListElement } | undefined;
+// What the list shows (remembered on this PC): Open / All / Done, collapsed categories.
+type View = "open" | "all" | "done";
+const prefs = (() => {
+  let saved: { view?: View; collapsed?: string[] } = {};
+  try {
+    saved = JSON.parse(localStorage.getItem("ssq.list") ?? "{}");
+  } catch {
+    /* (no storage) */
+  }
+  const view: View = saved.view === "open" || saved.view === "done" ? saved.view : "all";
+  const collapsed = new Set(Array.isArray(saved.collapsed) ? saved.collapsed.filter((c) => typeof c === "string") : []);
+  return {
+    view,
+    collapsed,
+    save() {
+      try {
+        localStorage.setItem("ssq.list", JSON.stringify({ view: this.view, collapsed: [...this.collapsed] }));
+      } catch {
+        /* (no storage) */
+      }
+    },
+  };
+})();
+
+// The tab is built once per visit; syncs only redraw the list, so text you're typing (or an
+// item you're editing) is never wiped by a background sync.
+interface QuestForm {
+  root: HTMLElement;
+  search: HTMLInputElement;
+  views: Record<View, HTMLButtonElement>;
+  cat: HTMLInputElement;
+  text: HTMLInputElement;
+  adds: HTMLElement;
+  list: HTMLElement;
+  datalist: HTMLDataListElement;
+}
+let questForm: QuestForm | undefined;
 let inlineEditing = false;
 let renderedText: string | undefined;
 
+// The "Adds:" line: what the Add button will add, parsed like the addon does.
+function updateAdds() {
+  if (!questForm) return;
+  const { cat, text, adds } = questForm;
+  const c = cat.value.trim() || "General";
+  if (!text.value.trim()) {
+    adds.replaceChildren(`Enter adds it to ${c}`);
+    return;
+  }
+  const p = parseInput(text.value);
+  const kids: (Node | string | null)[] = [
+    "Adds: ",
+    h("span", { class: "what" }, p.text || "…"),
+    ...p.tags.map((t) => h("span", { class: "tag" }, " #" + t)),
+    p.zone ? h("span", { class: "zone" }, " " + (p.x !== undefined ? `${p.zone} ${p.x}, ${p.y}` : p.zone)) : null,
+    h("span", { class: "in" }, `in ${c}`),
+    p.here ? h("span", { class: "in" }, "(@here only works in game)") : null,
+  ];
+  adds.replaceChildren(...kids.filter((k): k is Node | string => k !== null));
+}
+
+function openCount(): number {
+  return sections(mdText).reduce((n, x) => n + x.rows.filter((r) => !r.item.done).length, 0);
+}
+
+function buildQuestTab(view: HTMLElement): QuestForm {
+  const search = h("input", { placeholder: "Search side quests or #tags", class: "grow", type: "search" });
+  const views = {} as Record<View, HTMLButtonElement>;
+  for (const [key, label] of [["open", "Open"], ["all", "All"], ["done", "Done"]] as [View, string][]) {
+    views[key] = h("button", {
+      type: "button",
+      class: prefs.view === key ? "on" : "",
+      onclick: () => {
+        prefs.view = key;
+        prefs.save();
+        for (const [k, b] of Object.entries(views)) b.classList.toggle("on", k === key);
+        renderQuests(true);
+      },
+    }, label);
+  }
+  search.addEventListener("input", () => renderQuests(true));
+
+  const cat = h("input", { list: "cats", placeholder: "Category", class: "cat", "aria-label": "Category" });
+  const text = h("input", { placeholder: "New side quest…  #tag  @place", class: "grow", "aria-label": "New side quest" });
+  const add = () => {
+    if (!text.value.trim()) return;
+    const [c, t] = [cat.value, text.value];
+    text.value = "";
+    text.focus();
+    updateAdds();
+    void applyEdit((src) => addTodo(src, c, t));
+  };
+  const form = h("form", { class: "add", onsubmit: (e) => (e.preventDefault(), add()) }, cat, text, h("button", { type: "submit", class: "primary" }, "Add"));
+  const hints = h("p", { class: "hints" },
+    h("span", {}, h("b", {}, "#"), "tag"),
+    h("span", {}, h("b", {}, "@"), "place, e.g. @Tanaris 52.1, 27.9"),
+    h("span", {}, "Pick a category from the list, or type a new one"));
+  const adds = h("p", { class: "adds" });
+  for (const el of [cat, text]) el.addEventListener("input", updateAdds);
+  const datalist = h("datalist", { id: "cats" });
+  const list = h("div", { class: "list" });
+  const root = h("div", { class: "quests-tab" },
+    h("div", { class: "top" }, search, h("div", { class: "segment" }, views.open, views.all, views.done)),
+    list,
+    h("div", { class: "composer" }, form, hints, adds),
+    datalist);
+  view.replaceChildren(root);
+  return { root, search, views, cat, text, adds, list, datalist };
+}
+
+function matches(row: Row, terms: string[]): boolean {
+  const it = row.item;
+  return terms.every((term) => {
+    if (term.startsWith("#")) return it.tags.some((t) => t.toLowerCase().startsWith(term.slice(1)));
+    return `${it.text} ${it.category} ${it.zone ?? ""}`.toLowerCase().includes(term);
+  });
+}
+
 function renderQuests(force = false) {
+  const open = cfg.todoFile ? openCount() : 0;
+  $("open-count").textContent = cfg.todoFile ? `${open} open` : "";
   if (currentTab !== "quests") return;
   const view = $("view");
   if (!cfg.todoFile) {
@@ -251,21 +366,8 @@ function renderQuests(force = false) {
     view.replaceChildren(h("p", { class: "empty" }, "Choose your markdown file in Settings to get started."));
     return;
   }
-  if (!questForm || !view.contains(questForm.form)) {
-    const cat = h("input", { list: "cats", placeholder: "Category", class: "cat" });
-    const text = h("input", { placeholder: "New side quest… #tag", class: "grow" });
-    const add = () => {
-      if (!text.value.trim()) return;
-      const [c, t] = [cat.value, text.value];
-      text.value = "";
-      text.focus();
-      void applyEdit((src) => addTodo(src, c, t));
-    };
-    const form = h("form", { class: "add", onsubmit: (e) => (e.preventDefault(), add()) }, cat, text, h("button", { type: "submit", class: "primary" }, "Add"));
-    const datalist = h("datalist", { id: "cats" });
-    const list = h("div", {});
-    view.replaceChildren(form, datalist, list);
-    questForm = { form, cat, text, list, datalist };
+  if (!questForm || !view.contains(questForm.root)) {
+    questForm = buildQuestTab(view);
     renderedText = undefined;
   }
   if (inlineEditing || (!force && renderedText === mdText)) return;
@@ -275,18 +377,42 @@ function renderQuests(force = false) {
   const cats = secs.map((x) => x.category);
   if (!questForm.cat.value) questForm.cat.value = cats[0] ?? "General";
   questForm.datalist.replaceChildren(...cats.map((c) => h("option", { value: c })));
+  updateAdds();
   const list = questForm.list;
   if (!secs.some((x) => x.rows.length)) {
-    list.replaceChildren(h("p", { class: "empty" }, "No side quests yet. Add one above, or in game with /ssq add."));
+    list.replaceChildren(h("p", { class: "empty" }, "No side quests yet. Add one below, or in game with /ssq add."));
+    return;
+  }
+  const terms = questForm.search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const v = prefs.view;
+  const shown = secs
+    .map((x) => {
+      const hits = x.rows.filter((r) => matches(r, terms));
+      const rows = hits.filter((r) => v === "all" || (v === "done") === r.item.done);
+      // open first, completed at the bottom (as in game)
+      rows.sort((a, b) => Number(a.item.done) - Number(b.item.done));
+      return { x, hits, rows };
+    })
+    .filter(({ hits, rows }) => hits.length && (v !== "done" || rows.length));
+  if (!shown.length) {
+    const empty = terms.length ? "Nothing matches." : v === "done" ? "Nothing completed yet." : "Nothing open. Nice!";
+    list.replaceChildren(h("p", { class: "empty" }, empty));
     return;
   }
   list.replaceChildren(
-    ...secs
-      .filter((x) => x.rows.length)
-      .map((x) => {
-        const open = x.rows.filter((r) => !r.item.done).length;
-        return h("section", {}, h("h2", {}, x.category, h("span", { class: "count" }, ` ${open}/${x.rows.length}`)), h("ul", { class: "quests" }, ...x.rows.map(questRow)));
-      }),
+    ...shown.map(({ x, hits, rows }) => {
+      const openN = hits.filter((r) => !r.item.done).length;
+      const collapsed = prefs.collapsed.has(x.category);
+      const head = h("h2", { class: collapsed ? "collapsed" : "", title: "Click to collapse or expand" },
+        h("span", { class: "arrow" }, "▼"), x.category, h("span", { class: "count" }, `${openN}/${hits.length}`));
+      head.addEventListener("click", () => {
+        if (collapsed) prefs.collapsed.delete(x.category);
+        else prefs.collapsed.add(x.category);
+        prefs.save();
+        renderQuests(true);
+      });
+      return h("section", {}, head, collapsed ? null : h("ul", { class: "quests" }, ...rows.map(questRow)));
+    }),
   );
 }
 
@@ -422,6 +548,7 @@ async function renderSettings() {
     h("label", {}, "Check for changes every (seconds)"),
     h("div", { class: "row" }, pollInput),
     h("p", { class: "hint" }, `Settings are shared with the sync scripts: ${configFile}`),
+    h("p", { class: "hint" }, `Spicy Side Quests v${VERSION}`),
   );
   await refreshWow();
 }
@@ -440,7 +567,6 @@ async function main() {
   env = await envInfo();
   fs = tauriFs(env.platform);
   paths = pathOps(env.platform);
-  $("version").textContent = `v${VERSION}`;
   for (const b of document.querySelectorAll<HTMLButtonElement>(".tabs button")) b.addEventListener("click", () => switchTab(b.dataset.tab as Tab));
   $("sync").addEventListener("click", () => void sync(true));
   await loadSettings();

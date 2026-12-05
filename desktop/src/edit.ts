@@ -78,9 +78,52 @@ export function editText(src: string, line: number, expected: string, newText: s
   return lines.join(eolOf(src));
 }
 
-/** Adds "- [ ] text" at the end of the category's section (creating it if needed). */
+export interface ParsedInput {
+  text: string;
+  tags: string[];
+  zone?: string;
+  x?: number;
+  y?: number;
+  /** "@here" (or coordinates with no zone): only the game knows where you are, so it's left out. */
+  here: boolean;
+}
+
+/** The addon's input style, "Kill boars #farming @Durotar 52.1, 41.3" (same rules as ParseInput in Core.lua). */
+export function parseInput(input: string): ParsedInput {
+  let body = oneLine(input);
+  let zone: string | undefined, x: number | undefined, y: number | undefined;
+  let here = false;
+  const at = body.indexOf("@");
+  if (at >= 0) {
+    const spec = body.slice(at + 1).trim();
+    body = body.slice(0, at);
+    if (spec.toLowerCase() === "here") here = true;
+    else if (spec) {
+      const m = /^(.*?)\s*(\d+\.?\d*)\s*[,\s]\s*(\d+\.?\d*)$/.exec(spec);
+      if (m) {
+        zone = m[1].trim() || undefined;
+        if (zone) [x, y] = [Number(m[2]), Number(m[3])];
+        else here = true; // coordinates in the current zone
+      } else zone = spec;
+    }
+  }
+  const p = parseTaskText(body);
+  return { text: p.text, tags: p.tags, zone: zone ?? p.zone, x: x ?? p.x, y: y ?? p.y, here };
+}
+
+/** The markdown task text for parsed input: text, #tags, [zone::], [xy::]. */
+export function taskText(p: ParsedInput): string {
+  const parts = [p.text, ...p.tags.map((t) => "#" + t)];
+  if (p.zone) parts.push(`[zone:: ${oneLine(p.zone).replace(/[[\]]/g, "")}]`);
+  if (p.x !== undefined && p.y !== undefined) parts.push(`[xy:: ${p.x}, ${p.y}]`);
+  return parts.join(" ");
+}
+
+/** Adds "- [ ] text" at the end of the category's section (creating it if needed). Text can
+ * use the addon's "@Zone x, y" for a location. */
 export function addTodo(src: string, category: string, text: string): string {
-  const clean = oneLine(text);
+  let clean = oneLine(text);
+  if (clean.includes("@")) clean = taskText(parseInput(clean));
   if (!parseTaskText(clean).text) throw new Error("A side quest needs some text.");
   const cat = oneLine(category).replace(/^#+\s*/, "") || DEFAULT_CATEGORY;
   const eol = eolOf(src);
