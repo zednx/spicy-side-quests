@@ -410,6 +410,12 @@ Nothing is installed system-wide. Your markdown note is never deleted.
 
 Run the tests listed in [CLAUDE.md](CLAUDE.md#tests-run-before-pushing). Releases follow semantic versioning (patch for fixes, minor for new features); `scripts/bump-version.sh` does the bumping.
 
+## Support
+
+Spicy Side Quests is free, with no ads and no tracking. If it helps you plan your sessions, you can buy me a chilli:
+
+[![Support me on Ko-fi](https://storage.ko-fi.com/cdn/kofi6.png?v=6)](https://ko-fi.com/zednx)
+
 ## License
 
 [MIT](LICENSE)
