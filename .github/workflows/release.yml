@@ -5,7 +5,8 @@ name: release
 #   SpicySideQuests-Companion-vX.Y.Z.zip  the optional sync scripts
 #   SpicySideQuests-vX.Y.Z.exe            the optional Windows desktop app
 #   SHA256SUMS.txt
-# and uploads the addon zip to CurseForge when the CF_API_KEY secret is set.
+# and uploads the addon zip to CurseForge when the CF_API_KEY secret is set, and posts the
+# changes to Discord when the DISCORD_WEBHOOK secret is set.
 # Every zip also gets a GitHub build attestation, so anyone can check it was
 # built here from this repo's source: gh attestation verify <file> --repo zednx/spicy-side-quests
 #
@@ -199,6 +200,16 @@ jobs:
             exit 0
           fi
           scripts/curseforge-upload.sh "dist/SpicySideQuests-v$v.zip" "$v" notes.md
+
+      - name: Post to Discord
+        if: github.ref_type == 'tag' && steps.publish.outputs.existed != 'true'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          v: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v want="## v$v" '$0==want{f=1;next} /^## /{f=0} f' CHANGELOG.md > changes.md
+          scripts/discord-post.sh "Spicy Side Quests v$v" "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" changes.md \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/logo-400.png"
 
       - name: Upload dry-run zips
         if: github.ref_type != 'tag'

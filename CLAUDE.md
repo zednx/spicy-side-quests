@@ -49,7 +49,7 @@ Claude sessions can't push tags. Ask the user to run `git tag … && git push or
 
 ## Rules that matter
 
-- **No network access anywhere** (addon, scripts, plugin), apart from the CurseForge upload in CI. Never execute anything read from files.
+- **No network access anywhere** (addon, scripts, plugin), apart from the CurseForge upload and the Discord post (`scripts/discord-post.sh`, `DISCORD_WEBHOOK` secret) in CI. Never execute anything read from files.
 - **Escape user text:** `|` in anything the addon shows (`ns.Escape`), terminal escape sequences in script output (`terminalSafe` / `Get-TerminalSafe`), Lua strings via `toLua` / `ConvertTo-Lua`. Values written to markdown go through `oneLine`.
 - **Never delete the user's todos by accident:** keep the mass-delete guard, and reset the sync history when the markdown file changes.
 - **Leave non-todo markdown untouched.**
