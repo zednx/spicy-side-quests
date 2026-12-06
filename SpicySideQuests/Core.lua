@@ -119,8 +119,11 @@ end
 -- Inverse of ParseInput, used to prefill the edit box (an item goal's count as "x150").
 function ns.FormatInput(item)
 	local parts = { item.text }
-	local count = ns.CleanTrack(item.track) and item.track:match("^item %d+ (%d+)$")
-	if count and count ~= "1" then parts[#parts + 1] = "x" .. count end
+	-- the count of a counted goal (items, currencies, crafts), so editing keeps it
+	local kind, count = (ns.CleanTrack(item.track) or ""):match("^(%a+) %d+ (%d+)$")
+	if count and count ~= "1" and (kind == "item" or kind == "currency" or kind == "craft") then
+		parts[#parts + 1] = "x" .. count
+	end
 	for _, tag in ipairs(item.tags or {}) do
 		parts[#parts + 1] = "#" .. tag
 	end

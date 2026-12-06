@@ -23,7 +23,7 @@ node tools\preview\shot.js overlay out.png
 node tools\preview\shot.js main:classic out.png --crop=400,100,380,510
 ```
 
-Screens: `main`, `typing`, `linking`, `gold`, `categories`, `chilli`, `overlay`, `settings`; add `:classic` or
+Screens: `main`, `typing`, `linking`, `gold`, `pickcraft`, `pickrep`, `categories`, `chilli`, `overlay`, `settings`; add `:classic` or
 `:modern` for another theme. Screenshots need Playwright.
 
 ## Fonts

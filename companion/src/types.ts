@@ -9,7 +9,8 @@ export interface Item {
   mapID?: number;
   x?: number;
   y?: number;
-  /** A goal the game tracks: "gold 500" or "item 12590 150" (see cleanTrack). */
+  /** A goal the game tracks: "gold 500", "item 12590 150", "rep 72 7", "currency 1901 2000",
+   *  "skill 197 300" or "craft 17637 2" (see cleanTrack). */
   track?: string;
   created: number; // unix seconds
   updated: number; // unix seconds
@@ -57,11 +58,23 @@ export function sameContent(a: Item, b: Item): boolean {
  */
 export function cleanTrack(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
+  const pos = (s: string) => Number(s) > 0;
   const g = /^gold (\d{1,7})$/.exec(v);
-  if (g && Number(g[1]) > 0) return `gold ${Number(g[1])}`;
+  if (g && pos(g[1])) return `gold ${Number(g[1])}`;
   const i = /^item (\d{1,9}) (\d{1,7})$/.exec(v);
-  if (i && Number(i[1]) > 0 && Number(i[2]) > 0) return `item ${Number(i[1])} ${Number(i[2])}`;
+  if (i && pos(i[1]) && pos(i[2])) return `item ${Number(i[1])} ${Number(i[2])}`;
+  const r = /^rep (\d{1,6}) ([1-8])$/.exec(v);
+  if (r && pos(r[1])) return `rep ${Number(r[1])} ${r[2]}`;
+  const c = /^currency (\d{1,7}) (\d{1,9})$/.exec(v);
+  if (c && pos(c[1]) && pos(c[2])) return `currency ${Number(c[1])} ${Number(c[2])}`;
+  const k = /^skill (\d{1,6}) (\d{1,4})$/.exec(v);
+  if (k && pos(k[1]) && pos(k[2])) return `skill ${Number(k[1])} ${Number(k[2])}`;
+  const f = /^craft (\d{1,9}) (\d{1,4})$/.exec(v);
+  if (f && pos(f[1]) && pos(f[2])) return `craft ${Number(f[1])} ${Number(f[2])}`;
   return undefined;
 }
+
+/** Reputation standings, 1 (Hated) to 8 (Exalted), as the game numbers them. */
+export const STANDINGS = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
 
 const round = (v?: number) => (v === undefined ? undefined : Math.round(v * 10) / 10);

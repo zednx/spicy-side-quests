@@ -25,8 +25,25 @@ local GOAL_MODES = {
 		placeholder = "Gold to reach, e.g. 500  (or: Save for the mount 5000)" },
 	{ key = "item", label = "Item", icon = "Interface\\Icons\\INV_Misc_Bag_08",
 		placeholder = "Shift-click an item, then x20 for a count" },
+	-- these open a picker
+	{ key = "craft", label = "Craft", icon = "Interface\\Icons\\Trade_Alchemy", picker = true,
+		placeholder = "Pick a recipe you know", title = "ADD A CRAFT", amount = "Qty", search = "Search recipes" },
+	{ key = "rep", label = "Reputation", icon = "Interface\\Icons\\Achievement_Reputation_01", picker = true,
+		placeholder = "Pick a faction", title = "TRACK A REPUTATION", search = "Search factions" },
+	{ key = "currency", label = "Currency", icon = "Interface\\Icons\\INV_Misc_Coin_17", picker = true,
+		placeholder = "Pick a currency", title = "TRACK A CURRENCY", amount = "Amount", search = "Search currencies" },
+	{ key = "skill", label = "Skill", icon = "Interface\\Icons\\INV_Misc_Note_04", picker = true,
+		placeholder = "Pick a profession", title = "TRACK A SKILL", amount = "Level", search = "Search professions" },
 }
 local goalMode = "note"
+local pendingTrack -- a goal picked in a picker, waiting for Add
+local openPicker, layoutChips -- (made with the window)
+-- The list ends above the composer, which grows when the chips take two lines.
+local LIST_BOTTOM = 122
+local listBottom = LIST_BOTTOM
+-- what the Adds box's badge says, by kind
+local BADGE = { gold = "tracks your gold", item = "tracks your bags", craft = "tracks your bags",
+	rep = "tracks your reputation", currency = "tracks your currency", skill = "tracks your skill" }
 local OVERLAY_LINES = 8 -- open side quests the overlay lists
 
 local function S() return ns.db.settings end
@@ -139,6 +156,13 @@ end
 -- name isn't in it).
 local function goalText(text, goal)
 	local esc = escape(text)
+	if goal.kind == "rep" then
+		-- "Stormwind to Revered": the standing in its colour
+		local st = ns.STANDINGS[goal.need]
+		local at = st and esc:find(st, 1, true)
+		if at then return esc:sub(1, at - 1) .. ns.StandingText(goal.need) .. esc:sub(at + #st) end
+		return esc
+	end
 	local coloured = ns.QualityName(goal)
 	if not coloured then return esc end
 	local name = escape(goal.name)
@@ -234,6 +258,7 @@ local function createRow(i)
 	row.barBg:SetHeight(2)
 	row.bar = row:CreateTexture(nil, "ARTWORK")
 	row.bar:SetHeight(2)
+	row.mats = {} -- a craft's materials, one line each (made as needed)
 
 	row:SetScript("OnClick", function(self, button)
 		if self.header then
@@ -282,6 +307,7 @@ local function layoutRow(row, data, rowH, width)
 	row.progress:Hide()
 	row.barBg:Hide()
 	row.bar:Hide()
+	for _, m in ipairs(row.mats) do m:Hide() end
 
 	if data.header then
 		row:SetHeight(rowH)
@@ -345,7 +371,7 @@ local function layoutRow(row, data, rowH, width)
 	row.label:SetPoint("TOPLEFT", row, "TOPLEFT", left, textY - 1)
 	local iconsW = hasLoc and 34 or 18
 	local progressW = 0
-	local counted = goal and (goal.kind == "gold" or goal.need > 1)
+	local counted = goal and (goal.kind ~= "item" or goal.need > 1)
 	if goal then
 		local c = item.done and { 0.5, 0.5, 0.5 } or t.header
 		row.progress:SetText(ns.GoalText(goal))
@@ -373,6 +399,69 @@ local function layoutRow(row, data, rowH, width)
 		h = math.max(rowH, math.ceil(textH + (rowH - s.fontSize)))
 		lines = math.floor(textH / s.fontSize + 0.3)
 	end
+	-- a craft's materials: tick, icon, name and count, one line each
+	if goal and goal.mats and #goal.mats > 0 and not item.done then
+		local lineH = s.fontSize + 6
+		for i, m in ipairs(goal.mats) do
+			local line = row.mats[i]
+			if not line then
+				line = CreateFrame("Frame", nil, row)
+				line.box = line:CreateTexture(nil, "BORDER")
+				line.box:SetSize(10, 10)
+				line.box:SetPoint("LEFT", 0, 0)
+				line.tick = line:CreateTexture(nil, "ARTWORK")
+				line.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+				line.tick:SetSize(14, 14)
+				line.tick:SetPoint("CENTER", line.box, "CENTER", 0, 0)
+				line.icon = line:CreateTexture(nil, "ARTWORK")
+				line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+				line.icon:SetPoint("LEFT", line.box, "RIGHT", 6, 0)
+				line.name = line:CreateFontString(nil, "ARTWORK")
+				line.name:SetFontObject(rowFont)
+				line.name:SetJustifyH("LEFT")
+				line.name:SetWordWrap(false)
+				line.name:SetPoint("LEFT", line.icon, "RIGHT", 5, 0)
+				line.count = line:CreateFontString(nil, "ARTWORK")
+				line.count:SetFontObject(rowFont)
+				line.count:SetJustifyH("RIGHT")
+				line.count:SetPoint("RIGHT", 0, 0)
+				line.strike = line:CreateTexture(nil, "OVERLAY")
+				line.strike:SetHeight(1)
+				row.mats[i] = line
+			end
+			local ready = m.have >= m.need
+			line:ClearAllPoints()
+			line:SetPoint("TOPLEFT", row, "TOPLEFT", left + 4, -(h + (i - 1) * lineH))
+			line:SetPoint("TOPRIGHT", row, "TOPRIGHT", -36, -(h + (i - 1) * lineH))
+			line:SetHeight(lineH)
+			local b = t.fieldBorder or { 0.4, 0.4, 0.4 }
+			line.box:SetColorTexture(b[1], b[2], b[3], 0.9)
+			line.tick:SetShown(ready)
+			line.tick:SetVertexColor(t.accent[1], t.accent[2], t.accent[3])
+			line.icon:SetTexture(m.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+			line.icon:SetSize(lineH - 6, lineH - 6)
+			line.icon:SetDesaturated(ready)
+			local name = m.name and escape(m.name) or ("item " .. m.id)
+			if ready then
+				line.name:SetText(DONE_COLOR .. name .. "|r")
+			else
+				line.name:SetText("|cff" .. (ns.QUALITY_COLORS[m.quality or 1] or "ffffff") .. name .. "|r")
+			end
+			line.name:SetPoint("RIGHT", line.count, "LEFT", -6, 0)
+			line.count:SetText(math.min(m.have, m.need) .. " / " .. m.need)
+			local c = ready and { 0.5, 0.5, 0.5 } or t.header
+			line.count:SetTextColor(c[1], c[2], c[3])
+			line.strike:SetShown(ready)
+			if ready then
+				line.strike:ClearAllPoints()
+				line.strike:SetPoint("LEFT", line.name, "LEFT", 0, 0)
+				line.strike:SetWidth(math.max(1, math.min(line.name:GetStringWidth() or 0, 200)))
+				line.strike:SetColorTexture(0.5, 0.5, 0.5, 0.9)
+			end
+			line:Show()
+		end
+		h = h + #goal.mats * lineH + 2
+	end
 	-- the progress bar (open goals)
 	if counted and not item.done then
 		h = h + 4
@@ -382,7 +471,7 @@ local function layoutRow(row, data, rowH, width)
 		row.barBg:SetWidth(barW)
 		row.barBg:SetColorTexture(1, 1, 1, 0.08)
 		row.barBg:Show()
-		local frac = math.min(1, goal.have / goal.need)
+		local frac = math.max(0, math.min(1, goal.frac or 0))
 		if frac > 0 then
 			row.bar:ClearAllPoints()
 			row.bar:SetPoint("BOTTOMLEFT", row.barBg, "BOTTOMLEFT", 0, 0)
@@ -495,7 +584,7 @@ function ns:Refresh()
 	offset = math.max(0, math.min(offset, #data - 1))
 
 	-- Stack rows by their real (possibly wrapped) heights until the list is full.
-	local y, shown = 0, 0
+	local y, shown, partial = 0, 0, false
 	while data[offset + shown + 1] do
 		local idx = shown + 1
 		local row = rows[idx] or createRow(idx)
@@ -503,18 +592,22 @@ function ns:Refresh()
 		row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
 		row:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -y)
 		local h = layoutRow(row, data[offset + idx], rowH, width)
-		if shown > 0 and y + h > listH then break end -- doesn't fit; always show at least one
 		row:Show()
-		y = y + h
 		shown = idx
+		if shown > 1 and y + h > listH then
+			-- the last row doesn't fit: shown cut off at the bottom (the list clips), so there's no gap
+			partial = true
+			break
+		end
+		y = y + h
 	end
 	for i = shown + 1, #rows do rows[i]:Hide() end
-	atEnd = offset + shown >= #data
+	atEnd = offset + shown >= #data and not partial
 
 	updateTitle()
 
 	if offset > 0 or not atEnd then
-		f.scrollInfo:SetText(string.format("%d-%d / %d", offset + 1, offset + shown, #data))
+		f.scrollInfo:SetText(string.format("%d-%d / %d", offset + 1, offset + shown - (partial and 1 or 0), #data))
 		f.scrollInfo:Show()
 	else
 		f.scrollInfo:Hide()
@@ -552,6 +645,7 @@ local function updatePreview()
 		return
 	end
 	local input, track = ns.ExtractGoal(raw, editingId and ns.db.items[editingId] and ns.db.items[editingId].track)
+	if not track and pendingTrack and not editingId then track = pendingTrack end
 	if not track and goalMode == "gold" and not editingId then
 		local goldText, goldTrack = ns.GoldInput(input)
 		if goldTrack then input, track = goldText, goldTrack end
@@ -566,9 +660,14 @@ local function updatePreview()
 	local badge
 	if goal then
 		body = inlineIcon(goal.icon, 14) .. goalText(text, goal) .. body:sub(#escape(text) + 1)
-		extra = (goal.need > 1 and goal.kind == "item") and ("  " .. t.count .. "x" .. goal.need .. "|r") or ""
-		extra = extra .. "  " .. t.count .. "· you have " .. goal.have .. (goal.kind == "gold" and " g" or "") .. "|r"
-		badge = goal.kind == "gold" and "tracks your gold" or "tracks your bags"
+		local k = goal.kind
+		extra = (goal.need > 1 and (k == "item" or k == "currency")) and ("  " .. t.count .. "x" .. ns.Commas(goal.need) .. "|r") or ""
+		local have
+		if k == "rep" then have = goal.name and ("you're " .. ns.StandingText(goal.have)) or nil
+		elseif k == "craft" then have = #goal.mats > 0 and ("mats " .. goal.matsReady .. "/" .. #goal.mats) or nil
+		else have = "you have " .. ns.Commas(goal.have) .. (k == "gold" and " g" or "") end
+		if have then extra = extra .. "  " .. t.count .. "· " .. have .. "|r" end
+		badge = BADGE[k]
 	elseif goalMode == "item" and not editingId then
 		extra = "  " .. t.count .. "· shift-click an item to track it|r"
 	elseif goalMode == "gold" and not editingId then
@@ -598,6 +697,12 @@ end
 -- Picks Note / Gold / Item above the input.
 local function setGoalMode(key)
 	goalMode = key
+	local mode
+	for _, m in ipairs(GOAL_MODES) do if m.key == key then mode = m end end
+	if not (mode and mode.picker) then
+		if pendingTrack then pendingTrack = nil; f.textBox:SetText("") end
+		if f.picker then f.picker:Hide() end
+	end
 	for _, b in pairs(f.chips) do b.selected = b.key == key end
 	if not editingId then
 		for _, m in ipairs(GOAL_MODES) do
@@ -607,10 +712,12 @@ local function setGoalMode(key)
 	end
 	ns:ApplyTheme()
 	updatePreview()
+	if mode and mode.picker and openPicker then openPicker(mode) end
 end
 
 local function endEdit()
 	editingId = nil
+	pendingTrack = nil
 	for _, m in ipairs(GOAL_MODES) do
 		if m.key == goalMode then f.textBox.placeholder:SetText(m.placeholder) end
 	end
@@ -646,12 +753,13 @@ local function submit()
 		endEdit()
 		f.textBox:ClearFocus()
 	else
-		local track
-		if goalMode == "gold" and not text:find("|Hitem:") then
+		local track = pendingTrack
+		if not track and goalMode == "gold" and not text:find("|Hitem:") then
 			local goldText, goldTrack = ns.GoldInput(text)
 			if goldTrack then text, track = goldText, goldTrack end
 		end
 		ns:AddItem(text, cat, track)
+		pendingTrack = nil
 		f.textBox:SetText("")
 	end
 	updatePreview()
@@ -672,6 +780,227 @@ local function completeCategory(box)
 	box.completing = true
 	box:SetText(matchesList[box.tabIndex])
 	box.completing = false
+end
+
+-- The picker for Craft, Reputation, Currency and Skill: a searchable list of what you have
+-- (recipes you know, your factions, currencies, professions), opening above the composer.
+local PICK_ROWS = 7
+local PICK_STANDINGS = { 5, 6, 7, 8 } -- Done at: Friendly, Honored, Revered, Exalted
+local function createPicker()
+	local p = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	p:SetFrameStrata("FULLSCREEN_DIALOG")
+	p:EnableMouse(true)
+	p:EnableMouseWheel(true)
+	ns.StylePanel(p, function() return 0.97 end, true)
+	-- solid, whatever the window's opacity setting: the list mustn't show through
+	p.solid = p:CreateTexture(nil, "BACKGROUND", nil, -8)
+	p.solid:SetPoint("TOPLEFT", 1, -1)
+	p.solid:SetPoint("BOTTOMRIGHT", -1, 1)
+	ns.RegisterStyle(p.solid, function(tex, t)
+		local c = t.bg or { 0.08, 0.07, 0.06 }
+		tex:SetColorTexture(c[1] * 0.9, c[2] * 0.9, c[3] * 0.9, 1)
+	end)
+	p:Hide()
+	p.offset, p.entries, p.st = 0, {}, 7
+
+	p.title = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	p.title:SetPoint("TOPLEFT", 10, -8)
+	ns.StyleTitle(p.title, 13)
+	p.close = makeIconButton(p, "Interface\\Buttons\\UI-StopButton", 12, "Close", true)
+	p.close:SetPoint("TOPRIGHT", -6, -6)
+	p.close:SetScript("OnClick", function() p:Hide() end)
+
+	p.amount = makeEditBox(p, "", 9, 20)
+	p.amount:SetWidth(54)
+	p.amount:SetNumeric(true)
+	p.amount:SetPoint("RIGHT", p.close, "LEFT", -8, 0)
+	p.amountLabel = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	p.amountLabel:SetPoint("RIGHT", p.amount, "LEFT", -6, 0)
+
+	p.search = makeEditBox(p, "Search", 40, 22)
+	p.search:SetPoint("TOPLEFT", 14, -32)
+	p.search:SetPoint("TOPRIGHT", -10, -32)
+	p.info = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	p.info:SetPoint("TOPLEFT", p.search, "BOTTOMLEFT", -4, -6)
+	p.info:SetPoint("RIGHT", -10, 0)
+	p.info:SetJustifyH("LEFT")
+
+	p.rows = {}
+	for i = 1, PICK_ROWS do
+		local r = CreateFrame("Button", nil, p)
+		r:SetHeight(22)
+		r:SetPoint("TOPLEFT", p.info, "BOTTOMLEFT", 0, -4 - (i - 1) * 22)
+		r:SetPoint("RIGHT", -8, 0)
+		r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+		r.hl:SetAllPoints()
+		r.hl:SetColorTexture(1, 1, 1, 0.07)
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(16, 16)
+		r.icon:SetPoint("LEFT", 4, 0)
+		r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		r.right = r:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		r.right:SetPoint("RIGHT", -4, 0)
+		r.name = r:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+		r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWordWrap(false)
+		r:SetScript("OnClick", function(self) if self.entry then p.choose(self.entry) end end)
+		p.rows[i] = r
+	end
+
+	-- Reputation: "Done at" Friendly / Honored / Revered / Exalted
+	p.doneAt = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	p.doneAt:SetText("Done at:")
+	p.doneAt:SetPoint("TOPLEFT", p.rows[PICK_ROWS], "BOTTOMLEFT", 4, -10)
+	p.standings = {}
+	local prev = p.doneAt
+	for _, st in ipairs(PICK_STANDINGS) do
+		local b = makeButton(p, ns.STANDINGS[st], 62, 20)
+		b:SetPoint("LEFT", prev, "RIGHT", prev == p.doneAt and 8 or 3, 0)
+		b:SetScript("OnClick", function()
+			p.st = st
+			for _, o in ipairs(p.standings) do o.selected = o.st == st end
+			ns:ApplyTheme()
+		end)
+		b.st, b.selected = st, st == p.st
+		p.standings[#p.standings + 1] = b
+		prev = b
+	end
+
+	local function matches(e, q)
+		return q == "" or e.name:lower():find(q, 1, true) ~= nil
+	end
+	function p.render()
+		local q = ns.trim(p.search:GetText()):lower()
+		local shown = {}
+		for _, e in ipairs(p.entries) do if matches(e, q) then shown[#shown + 1] = e end end
+		p.offset = math.max(0, math.min(p.offset, #shown - PICK_ROWS))
+		for i, r in ipairs(p.rows) do
+			local e = shown[p.offset + i]
+			r.entry = e
+			if e then
+				r.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+				r.name:SetText(e.label or escape(e.name))
+				r.right:SetText(e.right or "")
+				r:Show()
+			else
+				r:Hide()
+			end
+		end
+		local k = p.mode.key
+		if k == "craft" and #p.entries == 0 then
+			p.info:SetText("Open your profession window once, so I can read the recipes you know.")
+		else
+			local from = ({ craft = "From the recipes you know", rep = "Your factions",
+				currency = "Your currencies", skill = "Your professions" })[k]
+			p.info:SetText(from .. ": " .. #shown .. (#shown == 1 and " match" or " matches"))
+		end
+	end
+
+	local function quality(id)
+		local _, q = ns.ItemInfo(id)
+		return "|cff" .. (ns.QUALITY_COLORS[q or 1] or "ffffff")
+	end
+	local function load(key)
+		local list = {}
+		if key == "craft" then
+			for _, r in ipairs(ns:KnownRecipes()) do
+				local rec = ns:Recipe(r.id)
+				r.label = (rec and rec.o and quality(rec.o) or "|cffffffff") .. escape(r.name) .. "|r"
+				r.right = r.prof and escape(r.prof) or ""
+				list[#list + 1] = r
+			end
+		elseif key == "rep" then
+			for _, e in ipairs(ns.Factions()) do
+				e.icon, e.right = ns.REP_ICON, ns.StandingText(e.standing)
+				list[#list + 1] = e
+			end
+		elseif key == "currency" then
+			for _, e in ipairs(ns.Currencies()) do
+				e.label = "|cff" .. (ns.QUALITY_COLORS[e.quality or 1] or "ffffff") .. escape(e.name) .. "|r"
+				e.right = ns.Commas(e.quantity)
+				list[#list + 1] = e
+			end
+		elseif key == "skill" then
+			for _, e in ipairs(ns.Professions()) do
+				e.right = e.level .. " / " .. e.max
+				list[#list + 1] = e
+			end
+		end
+		return list
+	end
+
+	-- A row was picked: the goal waits in the input for Add
+	function p.choose(e)
+		local k = p.mode.key
+		local amount = tonumber(p.amount:GetText())
+		local track
+		if k == "craft" then
+			track = "craft " .. e.id .. " " .. (amount and amount > 0 and amount or 1)
+		elseif k == "rep" then
+			local st = p.st
+			if e.standing and st <= e.standing then st = math.min(8, e.standing + 1) end
+			track = "rep " .. e.id .. " " .. st
+		elseif k == "currency" then
+			if not amount or amount <= 0 then
+				p.info:SetText("|cffff8040Type an amount first (top right), then pick it.|r")
+				p.amount:SetFocus()
+				return
+			end
+			track = "currency " .. e.id .. " " .. amount
+		elseif k == "skill" then
+			track = "skill " .. e.id .. " " .. ((amount and amount > 0) and amount or math.max(1, e.max or 1))
+		end
+		track = ns.CleanTrack(track)
+		if not track then return end
+		pendingTrack = track
+		p:Hide()
+		f.textBox:SetText(ns.GoalTitle(track))
+		f.textBox:SetFocus()
+		f.textBox:SetCursorPosition(#f.textBox:GetText())
+		updatePreview()
+	end
+
+	function p.open(mode)
+		p.mode = mode
+		p.title:SetText(mode.title)
+		p.search.placeholder:SetText(mode.search)
+		p.search:SetText("")
+		p.amount:SetShown(mode.amount ~= nil)
+		p.amountLabel:SetText(mode.amount or "")
+		p.amountLabel:SetShown(mode.amount ~= nil)
+		p.amount:SetText(mode.key == "craft" and "1" or "")
+		local rep = mode.key == "rep"
+		p.doneAt:SetShown(rep)
+		for _, b in ipairs(p.standings) do b:SetShown(rep) end
+		p.entries, p.offset = load(mode.key), 0
+		p:ClearAllPoints()
+		p:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 8, listBottom + 2)
+		p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, listBottom + 2)
+		local rowsTall = math.max(3, math.min(PICK_ROWS, #p.entries)) -- short lists, a shorter picker
+		p.doneAt:ClearAllPoints()
+		p.doneAt:SetPoint("TOPLEFT", p.rows[rowsTall], "BOTTOMLEFT", 4, -10)
+		p:SetHeight(32 + 26 + 18 + rowsTall * 22 + (rep and 36 or 10))
+		p:Show()
+		p.render()
+		p.search:SetFocus()
+	end
+	openPicker = p.open
+
+	p.search:HookScript("OnTextChanged", function() p.offset = 0; if p.mode then p.render() end end)
+	p.search:SetScript("OnEnterPressed", function()
+		local first = p.rows[1].entry
+		if first then p.choose(first) end
+	end)
+	p.search:SetScript("OnEscapePressed", function() p:Hide() end)
+	p.amount:SetScript("OnEnterPressed", function() p.search:SetFocus() end)
+	p:SetScript("OnMouseWheel", function(_, delta)
+		p.offset = math.max(0, p.offset - delta)
+		p.render()
+	end)
+	f:HookScript("OnHide", function() p:Hide() end)
+	return p
 end
 
 -- The category box's list: every category, opening upwards (the box is at the bottom).
@@ -761,8 +1090,37 @@ function ns:ResetPosition()
 	end
 end
 
+
+-- Places the chips in lines that fit the window, and the list and divider above them.
+function layoutChips()
+	if not (f and f.chips) then return end
+	local avail = (f:GetWidth() or 340) - 24
+	local lines, x = 1, 0
+	local place = {}
+	for _, m in ipairs(GOAL_MODES) do
+		local b = f.chips[m.key]
+		local w = b:GetWidth() or 58
+		if x > 0 and x + w > avail then lines, x = lines + 1, 0 end
+		place[#place + 1] = { b, lines, x }
+		x = x + w + 4
+	end
+	for _, p in ipairs(place) do
+		p[1]:ClearAllPoints()
+		p[1]:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5 + p[3], 8 + (lines - p[2]) * 24)
+	end
+	local bottom = LIST_BOTTOM + (lines - 1) * 24
+	if bottom ~= listBottom or not f.chipsPlaced then
+		listBottom, f.chipsPlaced = bottom, true
+		list:ClearAllPoints()
+		list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(ns:Theme().headerH + 36))
+		list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, listBottom)
+		f.divider:ClearAllPoints()
+		f.divider:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 1, listBottom - 3)
+		f.divider:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -1, listBottom - 3)
+	end
+end
+
 -- Places what depends on the theme's title bar height.
-local LIST_BOTTOM = 122
 local function layoutHeader()
 	local t = ns:Theme()
 	local h = t.headerH
@@ -779,7 +1137,8 @@ local function layoutHeader()
 	f.filterBox:SetPoint("RIGHT", f.viewOpen, "LEFT", -6, 0)
 	list:ClearAllPoints()
 	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(h + 36))
-	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, LIST_BOTTOM)
+	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, listBottom)
+	layoutChips()
 end
 
 function ns:ApplySettings()
@@ -997,7 +1356,10 @@ function ns:CreateUI()
 		self:StopMovingOrSizing()
 		savePosition()
 	end)
-	f:SetScript("OnSizeChanged", function() ns:Refresh() end)
+	f:SetScript("OnSizeChanged", function()
+		if layoutChips then layoutChips() end
+		ns:Refresh()
+	end)
 	f:SetScript("OnShow", function() ns:Refresh() end)
 
 	-- Title bar: chilli, title, open count; minimise, settings, close
@@ -1229,7 +1591,10 @@ function ns:CreateUI()
 		if editingId then endEdit() end
 		self:ClearFocus()
 	end)
-	f.textBox:HookScript("OnTextChanged", updatePreview)
+	f.textBox:HookScript("OnTextChanged", function(self)
+		if pendingTrack and ns.trim(self:GetText()) == "" then pendingTrack = nil end -- cleared: no goal
+		updatePreview()
+	end)
 
 	f.catList = createCategoryList()
 	f.catDrop:SetScript("OnClick", f.catList.Toggle)
@@ -1240,10 +1605,12 @@ function ns:CreateUI()
 	for _, m in ipairs(GOAL_MODES) do
 		local b = makeButton(f, "", 58, 20)
 		b.key = m.key
+		b.mode = m
 		-- our own label, so the icon and the text are centred together
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.label:SetPoint("CENTER", 8, 0)
 		b.label:SetText(m.label)
+		b:SetWidth(math.max(50, math.ceil(b.label:GetStringWidth() or 30) + 34))
 		b.icon = b:CreateTexture(nil, "OVERLAY")
 		b.icon:SetTexture(m.icon)
 		b.icon:SetSize(12, 12)
@@ -1254,19 +1621,15 @@ function ns:CreateUI()
 			elseif flat then local c = t.text or { 0.93, 0.90, 0.87 }; label:SetTextColor(c[1], c[2], c[3])
 			else label:SetTextColor(1, 0.82, 0) end
 		end)
-		if prevChip then
-			b:SetPoint("LEFT", prevChip, "RIGHT", 4, 0)
-		else
-			b:SetPoint("BOTTOMLEFT", f.catBox, "TOPLEFT", -5, 8)
-		end
 		b:SetScript("OnClick", function()
 			setGoalMode(m.key)
-			f.textBox:SetFocus()
+			if not m.picker then f.textBox:SetFocus() end
 		end)
 		f.chips[m.key] = b
 		prevChip = b
 	end
 	f.chips.note.selected = true
+	f.picker = createPicker()
 
 	-- Shift-clicking an item (bags, chat, loot...) while the input has focus links it there,
 	-- as it does in the chat box.
@@ -1290,6 +1653,7 @@ function ns:CreateUI()
 	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -60) -- (moved by layoutHeader)
 	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, LIST_BOTTOM)
 	list:EnableMouseWheel(true)
+	list:SetClipsChildren(true)
 	list:SetScript("OnMouseWheel", function(_, delta)
 		if delta < 0 and atEnd then return end -- already showing the last row
 		offset = offset - delta * (IsShiftKeyDown() and 5 or 1)

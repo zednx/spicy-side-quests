@@ -243,6 +243,13 @@ function layout() {
     [/inv_misc_note/, ['📜', '#6a5a40', '#2e2618']],
     [/inv_shoulder/, ['🛡', '#3a3a5a', '#16162a']],
     [/questionmark/, ['?', '#555', '#222']],
+    [/trade_alchemy/, ['⚗', '#5a3a6a', '#22142a']],
+    [/achievement_reputation/, ['⚑', '#2a4a7a', '#101c30']],
+    [/inv_misc_coin/, ['🪙', '#6a5a20', '#2a2208']],
+    [/inv_misc_note_04/, ['★', '#4a4a3a', '#1e1e14']],
+    [/herb_dreamfoil|herb_mountainsilversage|herb_07/, ['🌿', '#2e5a2a', '#10240e']],
+    [/herb_blacklotus/, ['🪷', '#3a2a4a', '#140e1e']],
+    [/inv_drink/, ['🧪', '#3a5a6a', '#142228']],
   ];
   function iconSvg(p) {
     for (const [re, v] of ICON_STANDINS) {

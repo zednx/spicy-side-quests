@@ -660,6 +660,104 @@ do
 	check("markdown goals are checked", ns.CleanTrack("item 12590 x") == nil)
 end
 
+-- Reputation, currency, skill and craft goals, and their pickers
+do
+	local FACTIONS = { [72] = { name = "Stormwind", reaction = 6, currentStanding = 17220, currentReactionThreshold = 9000, nextReactionThreshold = 21000 } }
+	C_Reputation = {
+		GetFactionDataByID = function(id) return FACTIONS[id] end,
+		GetNumFactions = function() return 2 end,
+		GetFactionDataByIndex = function(i)
+			if i == 1 then return { name = "Alliance", isHeader = true, factionID = 0 } end
+			return { name = "Stormwind", factionID = 72, reaction = 6 }
+		end,
+	}
+	local marks = 1200
+	C_CurrencyInfo = {
+		GetCurrencyInfo = function(id) if id == 1901 then return { name = "Honor", quantity = marks, iconFileID = 1, quality = 1 } end end,
+		GetCurrencyListSize = function() return 1 end,
+		GetCurrencyListInfo = function() return { name = "Honor", quantity = marks, iconFileID = 1, quality = 1, currencyID = 1901 } end,
+	}
+	local tailoring = 175
+	function GetProfessions() return 1, nil end
+	function GetProfessionInfo() return "Tailoring", "icon", tailoring, 225, 0, 0, 197 end
+	function UnitGUID() return "Player-1-0001" end
+	local bags = { [13423] = 2, [13467] = 0, [3371] = 4, [13512] = 0 }
+	C_Item.GetItemCount = function(id) return bags[id] or 0 end
+	C_TradeSkillUI = {
+		GetAllRecipeIDs = function() return { 17637 } end,
+		GetRecipeInfo = function() return { name = "Flask of Supreme Power", icon = "flask", learned = true } end,
+		GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end,
+		GetRecipeSchematic = function()
+			return { outputItemID = 13512, reagentSlotSchematics = {
+				{ reagents = { { itemID = 13423 } }, quantityRequired = 1 },
+				{ reagents = { { itemID = 13467 } }, quantityRequired = 1 },
+				{ reagents = { { itemID = 3371 } }, quantityRequired = 1 } } }
+		end,
+	}
+
+	check("CleanTrack: the new kinds", ns.CleanTrack("rep 72 7") == "rep 72 7" and ns.CleanTrack("currency 01901 2000") == "currency 1901 2000"
+		and ns.CleanTrack("skill 197 300") == "skill 197 300" and ns.CleanTrack("craft 17637 2") == "craft 17637 2")
+	check("CleanTrack: bad ones", not ns.CleanTrack("rep 72 9") and not ns.CleanTrack("skill 197 12345") and not ns.CleanTrack("craft 1 0"))
+
+	local rep = ns:Goal({ track = "rep 72 7" })
+	check("reputation progress: standing and points", rep.have == 6 and not rep.done and rep.text:find("Honored", 1, true)
+		and rep.text:find("8,220 / 12,000", 1, true) and math.abs(rep.frac - 8220 / 12000) < 0.001)
+	check("reputation goal title", ns.GoalTitle("rep 72 7") == "Stormwind to Revered")
+	local cur = ns:Goal({ track = "currency 1901 2000" })
+	check("currency progress", cur.have == 1200 and cur.text == "1,200 / 2,000" and cur.name == "Honor")
+	local sk = ns:Goal({ track = "skill 197 300" })
+	check("skill progress", sk.have == 175 and sk.text == "175 / 300" and ns.GoalTitle("skill 197 300") == "Tailoring to 300")
+
+	check("recipes are read from the profession window", ns:LearnRecipes() == 1 and ns:KnownRecipes()[1].name == "Flask of Supreme Power")
+	local craft = ns:Goal({ track = "craft 17637 2" })
+	check("craft: materials times the count", #craft.mats == 3 and craft.mats[1].need == 2 and craft.mats[1].have == 2
+		and craft.matsReady == 2 and craft.text == "mats 2/3 · 0 / 2")
+	check("craft goal title", ns.GoalTitle("craft 17637 2") == "Craft 2x Flask of Supreme Power")
+	local text, track = ns.ExtractGoal("|cff71d5ff|Henchant:17637|h[Alchemy: Flask of Supreme Power]|h|r x3")
+	check("a known recipe's link becomes a craft", track == "craft 17637 3" and text == "Alchemy: Flask of Supreme Power")
+	text, track = ns.ExtractGoal("Farm |cffffffff|Hcurrency:1901:0|h[Honor]|h|r x5000")
+	check("a currency link becomes a currency goal", track == "currency 1901 5000" and text == "Farm Honor")
+
+	-- the window: seven chips in two lines, pickers, the picked goal added
+	local win = mainWin
+	ns:ToggleUI(true)
+	check("seven chips", win.chips.craft and win.chips.rep and win.chips.currency and win.chips.skill)
+	win.chips.rep.scripts.OnClick(win.chips.rep)
+	local p = win.picker
+	check("Reputation opens its picker, listing factions (not headers)", p:IsShown() and p.rows[1].entry
+		and p.rows[1].entry.name == "Stormwind" and not p.rows[2]:IsShown())
+	p.rows[1].scripts.OnClick(p.rows[1])
+	check("picking a faction fills the input", not p:IsShown() and win.textBox:GetText() == "Stormwind to Revered"
+		and win.badge.text:GetText() == "tracks your reputation")
+	win.add.scripts.OnClick(win.add)
+	local added
+	for _, it in pairs(ns.db.items) do if it.text == "Stormwind to Revered" and not it.deleted then added = it end end
+	check("and Add saves it with its goal", added and added.track == "rep 72 7")
+
+	win.chips.currency.scripts.OnClick(win.chips.currency)
+	p.rows[1].scripts.OnClick(p.rows[1])
+	check("currency needs an amount first", p:IsShown() and win.textBox:GetText() == "")
+	p.amount:SetText("2000")
+	p.rows[1].scripts.OnClick(p.rows[1])
+	check("then it's picked", win.textBox:GetText() == "Get 2,000 Honor")
+	win.chips.craft.scripts.OnClick(win.chips.craft)
+	check("the craft picker lists known recipes", p.rows[1].entry and p.rows[1].entry.id == 17637)
+	p.amount:SetText("2")
+	p.rows[1].scripts.OnClick(p.rows[1])
+	check("picking a recipe with a quantity", win.textBox:GetText() == "Craft 2x Flask of Supreme Power")
+	win.chips.note.scripts.OnClick(win.chips.note)
+	check("going back to Note drops the picked goal", win.textBox:GetText() == "")
+	ns:DeleteItem(added.id)
+
+	-- reaching it ticks it off
+	local goal = ns:AddItem("Tailoring to 200", "General", "skill 197 200")
+	check("not yet at 175", not goal.done)
+	tailoring = 200
+	ns:CheckGoals()
+	check("ticked off at 200", goal.done)
+	ns:DeleteItem(goal.id)
+end
+
 print = _G.print
 io.write(string.format("%d passed, %d failed\n", passed, failed))
 os.exit(failed == 0 and 0 or 1)

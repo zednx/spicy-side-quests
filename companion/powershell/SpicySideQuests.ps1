@@ -230,21 +230,32 @@ function Get-CleanTrack($v) {
   if ($v -isnot [string]) { return $null }
   $m = [regex]::Match($v, '^gold (\d{1,7})$')
   if ($m.Success -and [long]$m.Groups[1].Value -gt 0) { return "gold $([long]$m.Groups[1].Value)" }
-  $m = [regex]::Match($v, '^item (\d{1,9}) (\d{1,7})$')
-  if ($m.Success -and [long]$m.Groups[1].Value -gt 0 -and [long]$m.Groups[2].Value -gt 0) {
-    return "item $([long]$m.Groups[1].Value) $([long]$m.Groups[2].Value)"
+  $m = [regex]::Match($v, '^rep (\d{1,6}) ([1-8])$')
+  if ($m.Success -and [long]$m.Groups[1].Value -gt 0) { return "rep $([long]$m.Groups[1].Value) $($m.Groups[2].Value)" }
+  # item / currency / skill / craft: <kind> <id> <amount>, both above 0
+  foreach ($k in @(@('item', 9, 7), @('currency', 7, 9), @('skill', 6, 4), @('craft', 9, 4))) {
+    $m = [regex]::Match($v, "^$($k[0]) (\d{1,$($k[1])}) (\d{1,$($k[2])})$")
+    if ($m.Success -and [long]$m.Groups[1].Value -gt 0 -and [long]$m.Groups[2].Value -gt 0) {
+      return "$($k[0]) $([long]$m.Groups[1].Value) $([long]$m.Groups[2].Value)"
+    }
   }
   return $null
 }
 
-# The markdown field for a goal: [gold:: 500], [item:: 12590] or [item:: 14047 x150].
+# Reputation standings, 1 (Hated) to 8 (Exalted), as the game numbers them.
+$script:Standings = @('Hated', 'Hostile', 'Unfriendly', 'Neutral', 'Friendly', 'Honored', 'Revered', 'Exalted')
+
+# The markdown field for a goal: [gold:: 500], [item:: 12590], [item:: 14047 x150],
+# [rep:: 72 > Revered], [currency:: 1901 x2000], [skill:: 197 > 300], [craft:: 17637 x2].
 function Format-TrackField($track) {
   $t = Get-CleanTrack $track
   if (-not $t) { return '' }
   $p = $t -split ' '
   if ($p[0] -eq 'gold') { return "[gold:: $($p[1])]" }
-  if ($p[2] -eq '1') { return "[item:: $($p[1])]" }
-  return "[item:: $($p[1]) x$($p[2])]"
+  if ($p[0] -eq 'rep') { return "[rep:: $($p[1]) > $($script:Standings[[int]$p[2] - 1])]" }
+  if ($p[0] -eq 'skill') { return "[skill:: $($p[1]) > $($p[2])]" }
+  if ($p[2] -eq '1') { return "[$($p[0]):: $($p[1])]" }
+  return "[$($p[0]):: $($p[1]) x$($p[2])]"
 }
 
 function Get-Tags($t) { if ($null -eq $t) { return , @() } return , @($t | Where-Object { $_ -is [string] }) }
@@ -310,6 +321,10 @@ $script:ReZone = [regex]'(?i)\[zone::([^\]]*)\]'
 $script:ReXY = [regex]'(?i)\[xy::\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]'
 $script:ReGold = [regex]'(?i)\[gold::\s*(\d{1,7})\s*g?\s*\]'
 $script:ReItem = [regex]'(?i)\[item::\s*(\d{1,9})(?:\s*x\s*(\d{1,7}))?\s*\]'
+$script:ReRep = [regex]'(?i)\[rep::\s*(\d{1,6})\s*>\s*([A-Za-z]+|[1-8])\s*\]'
+$script:ReCurrency = [regex]'(?i)\[currency::\s*(\d{1,7})(?:\s*x\s*(\d{1,9}))?\s*\]'
+$script:ReSkill = [regex]'(?i)\[skill::\s*(\d{1,6})\s*>\s*(\d{1,4})\s*\]'
+$script:ReCraft = [regex]'(?i)\[craft::\s*(\d{1,9})(?:\s*x\s*(\d{1,4}))?\s*\]'
 $script:ReTag = [regex]'(^|\s)#([\p{L}\p{N}_/-]+)'
 
 function Read-TaskText([string]$body) {
@@ -332,6 +347,22 @@ function Read-TaskText([string]$body) {
     $count = if ($m.Groups[2].Success) { [long]$m.Groups[2].Value } else { 1 }
     if (-not $track) { $track = Get-CleanTrack "item $([long]$m.Groups[1].Value) $count" }
     $rest = $script:ReItem.Replace($rest, ' ', 1)
+  }
+  $m = $script:ReRep.Match($rest)
+  if ($m.Success) {
+    $st = $m.Groups[2].Value
+    $n = if ($st -match '^[1-8]$') { [int]$st } else { [array]::IndexOf(($script:Standings | ForEach-Object { $_.ToLowerInvariant() }), $st.ToLowerInvariant()) + 1 }
+    if ($n -gt 0 -and -not $track) { $track = Get-CleanTrack "rep $([long]$m.Groups[1].Value) $n" }
+    $rest = $script:ReRep.Replace($rest, ' ', 1)
+  }
+  # (the same order as the Node engine: rep, currency, skill, craft; the first goal wins)
+  foreach ($pair in @(@($script:ReCurrency, 'currency', $true), @($script:ReSkill, 'skill', $false), @($script:ReCraft, 'craft', $true))) {
+    $m = $pair[0].Match($rest)
+    if ($m.Success) {
+      $count = if ($m.Groups[2].Success) { [long]$m.Groups[2].Value } else { 1 }
+      if (-not $track) { $track = Get-CleanTrack "$($pair[1]) $([long]$m.Groups[1].Value) $count" }
+      $rest = $pair[0].Replace($rest, ' ', 1)
+    }
   }
   $tags = New-Object 'System.Collections.Generic.List[string]'
   $rest = $script:ReTag.Replace($rest, [Text.RegularExpressions.MatchEvaluator] {

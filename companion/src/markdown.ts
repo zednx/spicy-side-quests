@@ -4,7 +4,7 @@
 //   ## Category
 //   - [ ] Text #tag [zone:: Winterspring] [xy:: 63.2, 45.1] ^a1b2c3
 //   - [ ] Get Runecloth [item:: 14047 x150] ^d4e5f6      (goals: [item:: id xN], [gold:: amount])
-import { cleanTrack, DEFAULT_CATEGORY, oneLine, sameContent, type Item } from "./types.ts";
+import { cleanTrack, DEFAULT_CATEGORY, oneLine, sameContent, STANDINGS, type Item } from "./types.ts";
 
 const TASK = /^([-*+]) \[(.)\] (.*)$/; // top-level tasks only; indented ones are left alone
 const HEADING = /^#{2,6}[ \t]+(.*)$/;
@@ -18,6 +18,17 @@ const XY = /\[xy::\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]/i;
 const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
 const GOLD = /\[gold::\s*(\d{1,7})\s*g?\s*\]/i;
 const ITEM = /\[item::\s*(\d{1,9})(?:\s*x\s*(\d{1,7}))?\s*\]/i;
+const REP = /\[rep::\s*(\d{1,6})\s*>\s*([A-Za-z]+|[1-8])\s*\]/i;
+const CURRENCY = /\[currency::\s*(\d{1,7})(?:\s*x\s*(\d{1,9}))?\s*\]/i;
+const SKILL = /\[skill::\s*(\d{1,6})\s*>\s*(\d{1,4})\s*\]/i;
+const CRAFT = /\[craft::\s*(\d{1,9})(?:\s*x\s*(\d{1,4}))?\s*\]/i;
+
+/** "Revered" or "7" -> 7 (undefined when it's neither). */
+function standing(s: string): number | undefined {
+  if (/^[1-8]$/.test(s)) return Number(s);
+  const i = STANDINGS.findIndex((n) => n.toLowerCase() === s.toLowerCase());
+  return i >= 0 ? i + 1 : undefined;
+}
 
 export interface MdItem {
   id?: string; // undefined until we assign one
@@ -71,6 +82,27 @@ export function parseTaskText(body: string): Omit<MdItem, "category" | "done"> {
   if (im) {
     track ??= cleanTrack(`item ${Number(im[1])} ${Number(im[2] ?? 1)}`);
     rest = rest.replace(ITEM, " ");
+  }
+  const rm = REP.exec(rest);
+  if (rm) {
+    const st = standing(rm[2]);
+    if (st) track ??= cleanTrack(`rep ${Number(rm[1])} ${st}`);
+    rest = rest.replace(REP, " ");
+  }
+  const cm = CURRENCY.exec(rest);
+  if (cm) {
+    track ??= cleanTrack(`currency ${Number(cm[1])} ${Number(cm[2] ?? 1)}`);
+    rest = rest.replace(CURRENCY, " ");
+  }
+  const sm = SKILL.exec(rest);
+  if (sm) {
+    track ??= cleanTrack(`skill ${Number(sm[1])} ${Number(sm[2])}`);
+    rest = rest.replace(SKILL, " ");
+  }
+  const fm = CRAFT.exec(rest);
+  if (fm) {
+    track ??= cleanTrack(`craft ${Number(fm[1])} ${Number(fm[2] ?? 1)}`);
+    rest = rest.replace(CRAFT, " ");
   }
   const tags: string[] = [];
   rest = rest.replace(TAG, (_m, pre: string, tag: string) => {
@@ -144,13 +176,17 @@ export function renderItem(item: Item): string {
   return `- [${item.done ? "x" : " "}] ${parts.join(" ")}`;
 }
 
-/** The markdown field for a goal: [gold:: 500], [item:: 12590] or [item:: 14047 x150]. */
+/** The markdown field for a goal: [gold:: 500], [item:: 12590], [item:: 14047 x150],
+ *  [rep:: 72 > Revered], [currency:: 1901 x2000], [skill:: 197 > 300], [craft:: 17637 x2]. */
 export function trackField(track: string | undefined): string {
   const t = cleanTrack(track);
   if (!t) return "";
   const [kind, a, b] = t.split(" ");
+  const count = (name: string) => (b === "1" ? `[${name}:: ${a}]` : `[${name}:: ${a} x${b}]`);
   if (kind === "gold") return `[gold:: ${a}]`;
-  return b === "1" ? `[item:: ${a}]` : `[item:: ${a} x${b}]`;
+  if (kind === "rep") return `[rep:: ${a} > ${STANDINGS[Number(b) - 1]}]`;
+  if (kind === "skill") return `[skill:: ${a} > ${b}]`;
+  return count(kind);
 }
 
 const lc = (s: string) => s.toLowerCase();

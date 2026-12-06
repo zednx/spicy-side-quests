@@ -8,14 +8,16 @@
 - Better input: a bigger box with an **Add** button, a list of your categories to pick from (the arrow in the category box; you can still type a new one, and Tab still completes), hints for `#tag`, `@place` and **here** (click it to add where you are), and a line underneath showing exactly what will be added, and where.
 - Minimise now shows your **open count** on the chilli, and its tooltip lists the first few side quests. Or pick **When minimised: Overlay** in `/ssq config`: your open side quests over the game world like a quest tracker, no frame or checkboxes; click it to open the window.
 - New: **tracked goals**. Pick **Item** above the input and **shift-click an item** (in your bags, chat, loot...) to link it, with `x150` for a count; or pick **Gold** and type an amount (`500`, or `Save for the mount 5000`). The side quest shows the item's icon, its name in its rarity colour, your progress (`28 / 150`, `226 / 500 g`) and a progress bar, and ticks itself off when you get there (also straight away if you already have them; untick it by hand to keep it open). Items count your bags and bank. The "Adds:" line shows the goal before you add it. The overlay shows progress too.
-- In the markdown file, goals are `[item:: 14047 x150]` and `[gold:: 500]` (the sync script, desktop app and Obsidian plugin all keep them).
+- More goals, each with its own picker: **Craft** (the recipes you know, with a quantity: the side quest lists the materials with your counts, ticks each one off, and is done when you have the crafted items), **Reputation** (your factions, done at Friendly, Honored, Revered or Exalted: shows your standing and points), **Currency** (your currencies, with an amount) and **Skill** (your professions, to a level). Open a profession window once so the Craft picker knows your recipes. Shift-clicking a currency or a recipe you know into the input works too.
+- In the markdown file, goals are `[item:: 14047 x150]`, `[gold:: 500]`, `[craft:: 17637 x2]`, `[rep:: 72 > Revered]`, `[currency:: 1901 x2000]` and `[skill:: 197 > 300]` (the sync script, desktop app and Obsidian plugin all keep them).
+- The list fills the window: a side quest that doesn't quite fit at the bottom is shown cut off instead of leaving a gap.
 - Fix: a long placeholder could run past the edge of its box.
 
 ### Desktop app
 - The same **Spicy** look as the addon: the red-to-purple title bar with the Bangers title and your open count, gold category names, orange ticks.
 - **Open / All / Done** and a **search** box (text or `#tag`) above the list; click a category to collapse it. Both are remembered.
 - The input moved to the bottom like in game, with hints and an "Adds:" line showing exactly what will be added. `@Zone 52.1, 41.3` (or just `@Zone`) now saves the location, as in game.
-- Tracked goals show as a pill (`500 g`, `Item 14047 ×150`); editing a side quest keeps its goal. Progress and ticking off happen in game.
+- Tracked goals show as a pill (`500 g`, `Item 14047 ×150`, `Rep 72 → Revered`, `Craft 17637 ×2`...); editing a side quest keeps its goal. Progress and ticking off happen in game.
 
 ## v0.4.0
 

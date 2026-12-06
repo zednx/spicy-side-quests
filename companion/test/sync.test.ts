@@ -5,11 +5,11 @@ import path from "node:path";
 import { test } from "node:test";
 import type { Config } from "../src/config.ts";
 import { parseAssignments, toLua } from "../src/lua.ts";
-import { mdItems, parseMarkdown, renderMarkdown } from "../src/markdown.ts";
+import { mdItems, parseMarkdown, renderMarkdown, trackField } from "../src/markdown.ts";
 import { merge } from "../src/merge.ts";
 import { readGame, readState, syncOnce, type State } from "../src/sync.ts";
 import { parseGame } from "../src/engine.ts";
-import { now, terminalSafe, type Item } from "../src/types.ts";
+import { cleanTrack, now, terminalSafe, type Item } from "../src/types.ts";
 import { execFileSync } from "node:child_process";
 
 let n = 0;
@@ -317,6 +317,18 @@ test("goals: [gold::] and [item::] fields parse, render and round-trip", () => {
   assert.match(renderMarkdown(parseMarkdown(src), full), /Get Runecloth #farming \[item:: 14047 x200\] \^i2/);
   full[0].track = undefined;
   assert.match(renderMarkdown(parseMarkdown(src), full), /- \[ \] Save up \^g1/);
+});
+
+test("goals: reputation, currency, skill and craft fields", () => {
+  const src = "## Goals\n- [ ] Stormwind [rep:: 72 > Revered] ^r1\n- [ ] Marks [currency:: 1901 x2000] ^c1\n- [ ] Tailoring [skill:: 197 > 300] ^s1\n- [ ] Flasks [craft:: 17637 x2] ^f1\n- [ ] One flask [craft:: 17637] ^f2\n- [ ] By number [rep:: 72 > 8] ^r2\n- [ ] Bad [rep:: 72 > Bestest] ^r3\n";
+  const items = mdItems(parseMarkdown(src));
+  assert.deepEqual(items.map((i) => i.track), ["rep 72 7", "currency 1901 2000", "skill 197 300", "craft 17637 2", "craft 17637 1", "rep 72 8", undefined]);
+  assert.deepEqual(items.map((i) => i.text), ["Stormwind", "Marks", "Tailoring", "Flasks", "One flask", "By number", "Bad"]);
+  assert.equal(trackField("rep 72 6"), "[rep:: 72 > Honored]");
+  assert.equal(trackField("currency 1901 1"), "[currency:: 1901]");
+  assert.equal(trackField("skill 197 300"), "[skill:: 197 > 300]");
+  assert.equal(trackField("craft 17637 2"), "[craft:: 17637 x2]");
+  for (const bad of ["rep 72 9", "rep 72 0", "skill 0 300", "craft 1 0", "currency 1 1234567890"]) assert.equal(cleanTrack(bad), undefined, bad);
 });
 
 test("goals: only valid goals are read from the game", () => {

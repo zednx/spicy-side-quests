@@ -13,7 +13,7 @@ import {
   type Config,
   type State,
 } from "../../companion/src/engine.ts";
-import { dict, terminalSafe } from "../../companion/src/types.ts";
+import { cleanTrack, dict, STANDINGS, terminalSafe } from "../../companion/src/types.ts";
 import { addTodo, deleteLine, editText, parseInput, sections, StaleLine, toggleDone, type Row } from "./edit.ts";
 import { envInfo, pathOps, tauriFs, type EnvInfo } from "./tauri-fs.ts";
 
@@ -202,13 +202,21 @@ async function applyEdit(fn: (src: string) => string) {
   }
 }
 
-/** "500 g" or "Item 14047 ×150": the game shows names, icons and progress (the app has no item data). */
+/** "500 g", "Item 14047 ×150", "Rep 72 → Revered"...: the game shows names, icons and progress
+ *  (the app has no game data). */
 function goalLabel(track: string | undefined): string | null {
-  if (!track) return null;
-  const gold = /^gold (\d+)$/.exec(track);
-  if (gold) return `${gold[1]} g`;
-  const item = /^item (\d+) (\d+)$/.exec(track);
-  if (item) return `Item ${item[1]}` + (item[2] !== "1" ? ` ×${item[2]}` : "");
+  const t = cleanTrack(track);
+  if (!t) return null;
+  const [kind, a, b] = t.split(" ");
+  const times = b !== "1" ? ` ×${b}` : "";
+  switch (kind) {
+    case "gold": return `${a} g`;
+    case "item": return `Item ${a}${times}`;
+    case "currency": return `Currency ${a}${times}`;
+    case "craft": return `Craft ${a}${times}`;
+    case "rep": return `Rep ${a} → ${STANDINGS[Number(b) - 1]}`;
+    case "skill": return `Skill ${a} → ${b}`;
+  }
   return null;
 }
 
@@ -222,7 +230,7 @@ function questRow(row: Row) {
     text,
     ...it.tags.map((t) => h("span", { class: "tag" }, "#" + t)),
     it.zone ? h("span", { class: "zone", title: "Location" }, it.x !== undefined ? `${it.zone} ${it.x}, ${it.y}` : it.zone) : null,
-    goalLabel(it.track) ? h("span", { class: "goal " + (it.track!.startsWith("gold") ? "gold" : "item"), title: "Tracked in game: progress and ticking off happen there" }, goalLabel(it.track)!) : null,
+    goalLabel(it.track) ? h("span", { class: "goal " + it.track!.split(" ")[0], title: "Tracked in game: progress and ticking off happen there" }, goalLabel(it.track)!) : null,
     h("span", { class: "spacer" }),
     h("button", { class: "icon", title: "Delete", "aria-label": "Delete", onclick: () => confirm(`Delete "${it.text}"?`) && applyEdit((s) => deleteLine(s, row.line, row.raw)) }, "✕"),
   );

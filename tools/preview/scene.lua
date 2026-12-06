@@ -105,8 +105,33 @@ local ITEMS = {
 	[13512] = { "Flask of Supreme Power", 1, "Interface\\Icons\\INV_Potion_41" },
 	[14513] = { "Pattern: Robe of the Archmage", 4, "Interface\\Icons\\INV_Misc_Note_01" },
 	[14112] = { "Felcloth Shoulders", 3, "Interface\\Icons\\INV_Shoulder_25" },
+	[13463] = { "Dreamfoil", 1, "Interface\\Icons\\INV_Misc_Herb_Dreamfoil" },
+	[13465] = { "Mountain Silversage", 1, "Interface\\Icons\\INV_Misc_Herb_MountainSilverSage" },
+	[13468] = { "Black Lotus", 2, "Interface\\Icons\\INV_Misc_Herb_BlackLotus" },
+	[8925] = { "Crystal Vial", 1, "Interface\\Icons\\INV_Drink_06" },
 }
-local BAGS = { [14047] = 28, [13512] = 1 }
+local BAGS = { [14047] = 28, [13512] = 0, [13463] = 64, [13465] = 22, [13468] = 1, [8925] = 0 }
+C_Reputation = {
+	GetFactionDataByID = function(id)
+		if id == 72 then return { name = "Stormwind", reaction = 6, currentStanding = 17220, currentReactionThreshold = 9000, nextReactionThreshold = 21000 } end
+		if id == 730 then return { name = "Stormpike Guard", reaction = 6, currentStanding = 12000, currentReactionThreshold = 9000, nextReactionThreshold = 21000 } end
+	end,
+	GetNumFactions = function() return 4 end,
+	GetFactionDataByIndex = function(i)
+		return ({ { name = "Alliance", isHeader = true }, { name = "Stormwind", factionID = 72, reaction = 6 },
+			{ name = "Ironforge", factionID = 47, reaction = 5 }, { name = "Stormpike Guard", factionID = 730, reaction = 6 } })[i]
+	end,
+}
+C_CurrencyInfo = {
+	GetCurrencyInfo = function() end,
+	GetCurrencyListSize = function() return 0 end,
+}
+function GetProfessions() return 1, 2 end
+function GetProfessionInfo(i)
+	if i == 1 then return "Alchemy", "Interface\\Icons\\Trade_Alchemy", 300, 300, 0, 0, 171 end
+	return "Herbalism", "Interface\\Icons\\INV_Misc_Herb_07", 300, 300, 0, 0, 182
+end
+function UnitGUID() return "Player-1-0001" end
 C_Item = {
 	GetItemInfo = function(id)
 		local i = ITEMS[id]
@@ -120,10 +145,19 @@ function GetMoney() return 226 * 10000 + 41 * 100 end
 SpicySideQuestsDB = {
 	categories = { "Gold & Gear", "Professions", "Reputation" },
 	settings = { theme = theme ~= "" and theme or "spicy", spicyShown = true, view = "all",
-		width = 340, height = 470, point = { "TOPLEFT", "TOPLEFT", 420, -120 },
+		width = 360, height = 620, point = { "TOPLEFT", "TOPLEFT", 420, -120 },
 		lastCategory = "Professions", minimized = name == "chilli" or name == "overlay",
 		minStyle = name == "overlay" and "overlay" or "chilli" },
 	items = {}, order = {},
+	-- recipes read from the profession window
+	recipes = {
+		[17637] = { n = "Flask of Supreme Power", i = "Interface\\Icons\\INV_Potion_41", p = "Alchemy", o = 13512,
+			m = { { 13463, 30 }, { 13465, 10 }, { 13468, 1 }, { 8925, 1 } } },
+		[17635] = { n = "Flask of the Titans", i = "Interface\\Icons\\INV_Potion_62", p = "Alchemy", o = 13510, m = {} },
+		[17636] = { n = "Flask of Distilled Wisdom", i = "Interface\\Icons\\INV_Potion_97", p = "Alchemy", o = 13511, m = {} },
+		[17638] = { n = "Flask of Chromatic Resistance", i = "Interface\\Icons\\INV_Potion_48", p = "Alchemy", o = 13513, m = {} },
+	},
+	known = { ["Player-1-0001"] = { [17637] = true, [17635] = true, [17636] = true, [17638] = true } },
 }
 local n = 0
 local function add(text, cat, extra)
@@ -137,10 +171,10 @@ end
 add("Save for the epic mount", "Gold & Gear", { tags = { "gold" }, track = "gold 500" })
 add("Felstriker from Baron Rivendare", "Gold & Gear", { tags = { "strat" }, zone = "Stratholme", track = "item 12590 1" })
 add("Felcloth Shoulders", "Gold & Gear", { zone = "Scholomance", track = "item 14112 1", done = true })
-add("Flask of Supreme Power for Naxx", "Professions", { tags = { "alchemy" }, track = "item 13512 2" })
-add("Herbalism to 300", "Professions", { done = true })
+add("Craft 2x Flask of Supreme Power", "Professions", { track = "craft 17637 2" })
+add("Herbalism to 300", "Professions", { done = true, track = "skill 182 300" })
 add("Farm Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands", track = "item 14047 150" })
-add("Stormwind to Revered", "Reputation", { tags = { "rep" } })
+add("Stormwind to Revered", "Reputation", { track = "rep 72 7" })
 add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
 
 for _, f in ipairs(ALLFRAMES) do
@@ -161,6 +195,10 @@ elseif name == "linking" then
 	win.textBox:SetText("Farm ")
 	ns.InsertLink("|cffa335ee|Hitem:12590::::::::60:::::|h[Felstriker]|h|r")
 	win.textBox:SetText(win.textBox:GetText() .. " #strat")
+elseif name == "pickcraft" or name == "pickrep" then
+	local chip = win.chips[name == "pickcraft" and "craft" or "rep"]
+	chip.__scripts.OnClick(chip)
+	if name == "pickcraft" then win.picker.amount:SetText("2"); win.picker.search:SetText("flask") end
 elseif name == "gold" then
 	win.chips.gold.__scripts.OnClick(win.chips.gold)
 	win.textBox:SetText("Save for the mount 5000")

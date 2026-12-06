@@ -8,7 +8,7 @@ const C = require('./common');
 
 const port = Number(process.argv[2]) || 5174;
 const PAGES = [];
-const OTHERS = [['main', 'Window'], ['typing', 'Typing'], ['linking', 'Linking an item'], ['gold', 'Gold goal'], ['categories', 'Category list'], ['chilli', 'Minimised: chilli'],
+const OTHERS = [['main', 'Window'], ['typing', 'Typing'], ['linking', 'Linking an item'], ['gold', 'Gold goal'], ['pickcraft', 'Craft picker'], ['pickrep', 'Reputation picker'], ['categories', 'Category list'], ['chilli', 'Minimised: chilli'],
   ['overlay', 'Minimised: overlay'], ['settings', 'Settings'], ['main:classic', 'Classic'], ['main:modern', 'Modern']];
 
 function serverUrl(kind, name) {

@@ -373,6 +373,18 @@ Test 'goals: [gold::] and [item::] fields parse, render and round-trip' {
   Assert-True ((Format-Markdown (Read-Markdown $src) $full) -like "*- ``[ ``] Save up ^g1*") 'removed goal'
 }
 
+Test 'goals: reputation, currency, skill and craft fields' {
+  $src = "## Goals${NL}- [ ] Stormwind [rep:: 72 > Revered] ^r1${NL}- [ ] Marks [currency:: 1901 x2000] ^c1${NL}- [ ] Tailoring [skill:: 197 > 300] ^s1${NL}- [ ] Flasks [craft:: 17637 x2] ^f1${NL}- [ ] One flask [craft:: 17637] ^f2${NL}- [ ] By number [rep:: 72 > 8] ^r2${NL}- [ ] Bad [rep:: 72 > Bestest] ^r3${NL}"
+  $items = Get-MdItems (Read-Markdown $src)
+  Assert-Eq (@($items | ForEach-Object { [string]$_.track })) @('rep 72 7', 'currency 1901 2000', 'skill 197 300', 'craft 17637 2', 'craft 17637 1', 'rep 72 8', '')
+  Assert-Eq (@($items | ForEach-Object { $_.text })) @('Stormwind', 'Marks', 'Tailoring', 'Flasks', 'One flask', 'By number', 'Bad')
+  Assert-Eq (Format-TrackField 'rep 72 6') '[rep:: 72 > Honored]'
+  Assert-Eq (Format-TrackField 'currency 1901 1') '[currency:: 1901]'
+  Assert-Eq (Format-TrackField 'skill 197 300') '[skill:: 197 > 300]'
+  Assert-Eq (Format-TrackField 'craft 17637 2') '[craft:: 17637 x2]'
+  foreach ($bad in @('rep 72 9', 'rep 72 0', 'skill 0 300', 'craft 1 0', 'currency 1 1234567890')) { Assert-Eq (Get-CleanTrack $bad) $null $bad }
+}
+
 Test 'goals: only valid goals are read from the game' {
   $f = Join-Path ([IO.Path]::GetTempPath()) ("wts-goal-" + [guid]::NewGuid() + '.lua')
   [IO.File]::WriteAllText($f, 'SpicySideQuestsDB = { items = { a = { id = "a", text = "A", track = "item 12590 2" }, b = { id = "b", text = "B", track = "item 12590 2\n## Pwned" }, c = { id = "c", text = "C", track = "rm -rf" }, d = { id = "d", text = "D", track = 5 }, e = { id = "e", text = "E", track = "gold 007" } } }')
