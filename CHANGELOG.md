@@ -3,6 +3,7 @@
 ## Obsidian plugin 0.2.1
 
 - Ready for Obsidian's community plugin directory: checks folders through the vault API, no console logging, and the release repo's README says which files outside the vault it uses.
+- The plugin repo (zednx/spicy-side-quests-obsidian) now carries the plugin's source too, so you can build it from there.
 
 ## Obsidian plugin 0.2.0
 

@@ -8,11 +8,11 @@
    git tag 0.1.0
    git push origin 0.1.0
    ```
-3. The **obsidian-release** workflow builds the plugin, checks the tag matches, and publishes a release with `main.js`, `manifest.json` and `styles.css` (plus checksums and a build attestation) in the plugin's own repo, **zednx/spicy-side-quests-obsidian**. It also updates that repo's `manifest.json`, `versions.json`, README (from `obsidian-plugin/release-repo/README.md`) and LICENSE.
+3. The **obsidian-release** workflow builds the plugin, checks the tag matches, and publishes a release with `main.js`, `manifest.json` and `styles.css` (plus checksums and a build attestation) in the plugin's own repo, **zednx/spicy-side-quests-obsidian**. It also copies the plugin's source (`obsidian-plugin/`, `companion/src/` and `companion/package.json`, same layout, so it builds the same `main.js`) and updates that repo's `manifest.json`, `versions.json`, README (from `obsidian-plugin/release-repo/README.md`) and LICENSE.
 
 ### Why a separate repo
 
-BRAT installs from the release with the highest version number. In this repo that's always an addon release (`v0.5.0` beats `0.1.1`), which has no plugin files, so BRAT couldn't install the plugin from here. The plugin repo only holds releases; the source stays here.
+BRAT installs from the release with the highest version number. In this repo that's always an addon release (`v0.5.0` beats `0.1.1`), which has no plugin files, so BRAT couldn't install the plugin from here. The plugin repo gets a copy of the source with each release (Obsidian's reviewers read the source there); development stays here.
 
 ### Setting it up (once)
 

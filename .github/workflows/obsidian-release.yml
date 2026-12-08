@@ -80,8 +80,14 @@ jobs:
           [ -n "$GH_TOKEN" ] || { echo "::error::The PLUGIN_REPO_TOKEN secret isn't set (see the top of this file)"; exit 1; }
           gh auth setup-git
           git clone "https://github.com/$REPO.git" plugin-repo
+          # The plugin's source (and the sync engine it bundles), in the same layout as here,
+          # so `cd obsidian-plugin && npm ci && npm run build` gives the same main.js.
+          rm -rf plugin-repo/obsidian-plugin plugin-repo/companion
+          git ls-files -z obsidian-plugin companion/src companion/package.json \
+            | grep -zv '^obsidian-plugin/release-repo/' | xargs -0 cp --parents -t plugin-repo
           cp manifest.json versions.json LICENSE plugin-repo/
           cp obsidian-plugin/release-repo/README.md plugin-repo/README.md
+          printf 'node_modules/\nobsidian-plugin/main.js\n' > plugin-repo/.gitignore
           cd plugin-repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
