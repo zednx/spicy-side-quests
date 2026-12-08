@@ -195,7 +195,6 @@ export default class SpicySideQuestsPlugin extends Plugin {
     const line = `${new Date().toTimeString().slice(0, 8)} ${terminalSafe(msg)}`;
     this.activity.unshift(line);
     this.activity.length = Math.min(this.activity.length, MAX_LOG);
-    console.debug("[Spicy Side Quests]", msg);
     this.onActivity?.();
   }
 
@@ -232,7 +231,7 @@ export default class SpicySideQuestsPlugin extends Plugin {
         return out;
       },
       createFolder: (p) => v.createFolder(p),
-      exists: (p) => v.adapter.exists(p),
+      exists: async (p) => v.getAbstractFileByPath(normalizePath(p)) !== null,
     };
   }
 

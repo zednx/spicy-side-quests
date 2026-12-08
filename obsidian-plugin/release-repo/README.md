@@ -4,6 +4,12 @@ Keeps a note in your vault in sync with **Spicy Side Quests**, the in-game side 
 
 This repo only holds the plugin's releases, so BRAT and Obsidian can install it. The source, the addon, the docs and the issue tracker are in **[zednx/spicy-side-quests](https://github.com/zednx/spicy-side-quests)**.
 
+## What it accesses
+
+- **Files outside your vault:** it reads `WTF/Account/*/SavedVariables/SpicySideQuests.lua` and reads and writes `Interface/AddOns/SpicySideQuests/Inbox.lua` in the World of Warcraft folder you choose in its settings. That's how the list gets in and out of the game. Nothing else outside the vault is touched.
+- **Your vault:** only the note you choose, edited through Obsidian's vault API (only its todo lines change).
+- **No network access**, no accounts, no telemetry, no ads. Free and open source (MIT).
+
 ## Install
 
 1. In Obsidian, go to **Settings → Community plugins → Browse**, install **BRAT** and enable it.

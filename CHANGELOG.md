@@ -1,5 +1,9 @@
 # Changelog
 
+## Obsidian plugin 0.2.1
+
+- Ready for Obsidian's community plugin directory: checks folders through the vault API, no console logging, and the release repo's README says which files outside the vault it uses.
+
 ## Obsidian plugin 0.2.0
 
 - **Install with BRAT from `zednx/spicy-side-quests-obsidian`**, the plugin's own release repo. BRAT couldn't install it from `zednx/spicy-side-quests`, because it always picked an addon release, which has no plugin files. Thanks for the report!

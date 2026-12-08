@@ -111,7 +111,7 @@ Pick **one** way to sync (they behave the same; don't run both at once):
 
 ### Obsidian plugin
 
-Syncs a note in your vault while Obsidian is open. Desktop only.
+Syncs a note in your vault while Obsidian is open. Desktop only. Besides that note, it reads and writes the addon's files in the WoW folder you choose (outside your vault); it never goes online.
 
 <details>
 <summary><b>Install and set up</b></summary>
