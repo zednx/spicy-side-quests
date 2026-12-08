@@ -3,6 +3,7 @@
 ## Obsidian plugin 0.2.2
 
 - Code tidy-up for the community plugin review (no casts to TFile), and the release no longer carries an extra checksums file.
+- Fixed: **Sync now** did nothing if a background sync was already running; it now waits for it and then syncs.
 
 ## Obsidian plugin 0.2.1
 

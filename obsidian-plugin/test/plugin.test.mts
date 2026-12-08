@@ -190,8 +190,7 @@ test("built plugin: syncs the game and a vault note end to end", async () => {
   assert.equal(plugin.problem(), "Choose a note in settings");
 
   plugin.settings.wowPath = wow;
-  await plugin.setTodoFile("Games/Side Quests"); // ".md" is added
-  await new Promise((r) => setTimeout(r, 50));
+  await plugin.setTodoFile("Games/Side Quests"); // ".md" is added; its background sync may still be running below
   assert.equal(plugin.settings.todoFile, "Games/Side Quests.md");
   assert.equal(plugin.problem(), undefined);
 

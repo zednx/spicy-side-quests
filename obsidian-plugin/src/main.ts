@@ -36,6 +36,7 @@ export default class SpicySideQuestsPlugin extends Plugin {
   private statusEl!: HTMLElement;
   private busy = false;
   private again = false;
+  private current: Promise<void> | undefined;
   private lastSig = "";
   private lastWarning = "";
   private debounce: number | undefined;
@@ -236,7 +237,7 @@ export default class SpicySideQuestsPlugin extends Plugin {
   }
 
   // --- sync ------------------------------------------------------------------
-  async sync(manual: boolean) {
+  async sync(manual: boolean): Promise<void> {
     const problem = this.problem();
     if (problem) {
       this.setStatus(problem);
@@ -251,10 +252,20 @@ export default class SpicySideQuestsPlugin extends Plugin {
       return;
     }
     if (this.busy) {
-      this.again = true;
-      return;
+      // "Sync now" waits for the running sync, then syncs; automatic ones just ask for another pass.
+      if (!manual) {
+        this.again = true;
+        return;
+      }
+      await this.current;
+      return this.sync(true);
     }
     this.busy = true;
+    this.current = this.run(manual);
+    await this.current;
+  }
+
+  private async run(manual: boolean) {
     const changes: string[] = [];
     const sigBefore = this.signature();
     try {
