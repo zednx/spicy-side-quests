@@ -1,5 +1,9 @@
 # Changelog
 
+## Obsidian plugin 0.2.2
+
+- Code tidy-up for the community plugin review (no casts to TFile), and the release no longer carries an extra checksums file.
+
 ## Obsidian plugin 0.2.1
 
 - Ready for Obsidian's community plugin directory: checks folders through the vault API, no console logging, and the release repo's README says which files outside the vault it uses.

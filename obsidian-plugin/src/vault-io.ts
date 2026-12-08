@@ -7,11 +7,11 @@ export interface FileLike {
   stat: { mtime: number };
 }
 
-export interface VaultLike {
-  getFile(path: string): FileLike | null;
-  read(file: FileLike): Promise<string>;
+export interface VaultLike<F extends FileLike = FileLike> {
+  getFile(path: string): F | null;
+  read(file: F): Promise<string>;
   /** Atomically transform the file's current contents (Obsidian's vault.process). */
-  process(file: FileLike, fn: (data: string) => string): Promise<string>;
+  process(file: F, fn: (data: string) => string): Promise<string>;
   create(path: string, data: string): Promise<unknown>;
   createFolder(path: string): Promise<unknown>;
   exists(path: string): Promise<boolean>;
@@ -23,7 +23,7 @@ export class ChangedWhileSyncing extends Error {
   }
 }
 
-export function vaultTodoIO(vault: VaultLike, path: string): TodoIO {
+export function vaultTodoIO<F extends FileLike>(vault: VaultLike<F>, path: string): TodoIO {
   return {
     name: path,
     async read() {

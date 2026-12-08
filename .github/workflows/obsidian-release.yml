@@ -94,7 +94,7 @@ jobs:
           git add -A
           git diff --cached --quiet || git commit -q -m "Spicy Side Quests $GITHUB_REF_NAME (from zednx/spicy-side-quests@$GITHUB_SHA)"
           git push origin HEAD:main
-          gh release create "$GITHUB_REF_NAME" ../dist/main.js ../dist/manifest.json ../dist/styles.css ../dist/SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" ../dist/main.js ../dist/manifest.json ../dist/styles.css \
             --repo "$REPO" --target main --title "Spicy Side Quests $GITHUB_REF_NAME" --notes-file ../release-notes.md
 
       - name: Post to Discord

@@ -212,16 +212,16 @@ export default class SpicySideQuestsPlugin extends Plugin {
     else new Notice(`Spicy Side Quests: ${p} doesn't exist yet. It's created on the first sync.`);
   }
 
-  private vaultLike(): VaultLike {
+  private vaultLike(): VaultLike<TFile> {
     const v = this.app.vault;
     return {
       getFile: (p) => {
         const f = v.getAbstractFileByPath(normalizePath(p));
         return f instanceof TFile ? f : null;
       },
-      read: (f) => v.read(f as TFile),
+      read: (f) => v.read(f),
       process: async (f, fn) => {
-        const out = await v.process(f as TFile, fn);
+        const out = await v.process(f, fn);
         this.ownWriteAt = Date.now();
         return out;
       },
