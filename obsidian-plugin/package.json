@@ -1,6 +1,6 @@
 {
   "name": "obsidian-spicy-side-quests",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Obsidian plugin: sync a note with the Spicy Side Quests WoW addon.",
   "license": "MIT",

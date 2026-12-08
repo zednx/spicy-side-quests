@@ -117,7 +117,7 @@ Syncs a note in your vault while Obsidian is open. Desktop only.
 <summary><b>Install and set up</b></summary>
 
 1. In Obsidian, go to **Settings → Community plugins → Browse**, install **BRAT** and enable it. BRAT installs plugins straight from GitHub.
-2. Open the command palette (`Ctrl/Cmd+P`), run **BRAT: Add a beta plugin**, and enter `zednx/spicy-side-quests`.
+2. Open the command palette (`Ctrl/Cmd+P`), run **BRAT: Add a beta plugin**, and enter `zednx/spicy-side-quests-obsidian` (the plugin's own release repo).
 3. Enable **Spicy Side Quests** under **Settings → Community plugins**.
 4. Open its settings:
    - **Side quests note:** pick a note, or type a new name and it's created on the first sync.
@@ -153,7 +153,7 @@ The first sync merges what's in the game with what's in the note. Nothing is del
 <details>
 <summary><b>Install without BRAT</b></summary>
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the latest **Obsidian plugin** release on the [Releases](https://github.com/zednx/spicy-side-quests/releases) page.
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest release on the plugin's [Releases](https://github.com/zednx/spicy-side-quests-obsidian/releases) page.
 2. Put them in `<your vault>/.obsidian/plugins/spicy-side-quests/`.
 3. Restart Obsidian and enable the plugin.
 

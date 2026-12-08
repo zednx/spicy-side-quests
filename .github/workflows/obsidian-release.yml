@@ -3,12 +3,18 @@ name: obsidian-release
 # Push a bare version tag like 0.1.0 (no "v": Obsidian requires the tag to equal the
 # plugin version) to publish the Obsidian plugin: main.js, manifest.json and styles.css.
 # Addon releases use v-prefixed tags and their own workflow.
+#
+# The plugin's releases go to their own repo, zednx/spicy-side-quests-obsidian: BRAT installs
+# from the release with the highest version, and here that's always an addon release (no plugin
+# files), so BRAT can't install from this repo. The workflow updates that repo's manifest.json,
+# versions.json, README and LICENSE and publishes the release there, with the
+# PLUGIN_REPO_TOKEN secret (a fine-grained token: Contents read and write, that repo only).
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
-  contents: write
+  contents: read # (the release is published in the plugin repo, with its own token)
   id-token: write
   attestations: write
 
@@ -58,20 +64,37 @@ jobs:
           cat > notes.md <<'NOTES'
           Obsidian plugin for Spicy Side Quests: keeps a note in your vault in sync with the WoW Forever addon. Desktop only.
 
-          **Install with BRAT:** add the beta plugin `zednx/spicy-side-quests`.
+          **Install with BRAT:** add the beta plugin `zednx/spicy-side-quests-obsidian`.
           **Manual install:** copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/spicy-side-quests/`, then enable it under Settings → Community plugins.
 
           `main.js` was built by GitHub Actions from this tag's source. To check: `gh attestation verify main.js --repo zednx/spicy-side-quests`
           NOTES
           sed -i 's/^          //' notes.md
           { cat changes.md; echo; echo "---"; cat notes.md; } > release-notes.md
-          gh release create "$GITHUB_REF_NAME" dist/main.js dist/manifest.json dist/styles.css dist/SHA256SUMS.txt \
-            --title "Obsidian plugin $GITHUB_REF_NAME" --notes-file release-notes.md --latest=false
+
+      - name: Publish to zednx/spicy-side-quests-obsidian
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
+          REPO: zednx/spicy-side-quests-obsidian
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::The PLUGIN_REPO_TOKEN secret isn't set (see the top of this file)"; exit 1; }
+          gh auth setup-git
+          git clone "https://github.com/$REPO.git" plugin-repo
+          cp manifest.json versions.json LICENSE plugin-repo/
+          cp obsidian-plugin/release-repo/README.md plugin-repo/README.md
+          cd plugin-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -q -m "Spicy Side Quests $GITHUB_REF_NAME (from zednx/spicy-side-quests@$GITHUB_SHA)"
+          git push origin HEAD:main
+          gh release create "$GITHUB_REF_NAME" ../dist/main.js ../dist/manifest.json ../dist/styles.css ../dist/SHA256SUMS.txt \
+            --repo "$REPO" --target main --title "Spicy Side Quests $GITHUB_REF_NAME" --notes-file ../release-notes.md
 
       - name: Post to Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: |
           scripts/discord-post.sh "Spicy Side Quests Obsidian plugin $GITHUB_REF_NAME" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" changes.md \
+            "https://github.com/zednx/spicy-side-quests-obsidian/releases/tag/$GITHUB_REF_NAME" changes.md \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/logo-400.png"

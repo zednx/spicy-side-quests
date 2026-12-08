@@ -8,13 +8,23 @@
    git tag 0.1.0
    git push origin 0.1.0
    ```
-3. The **obsidian-release** workflow builds the plugin, checks the tag matches, and publishes a release with `main.js`, `manifest.json` and `styles.css` (plus checksums and a build attestation).
+3. The **obsidian-release** workflow builds the plugin, checks the tag matches, and publishes a release with `main.js`, `manifest.json` and `styles.css` (plus checksums and a build attestation) in the plugin's own repo, **zednx/spicy-side-quests-obsidian**. It also updates that repo's `manifest.json`, `versions.json`, README (from `obsidian-plugin/release-repo/README.md`) and LICENSE.
+
+### Why a separate repo
+
+BRAT installs from the release with the highest version number. In this repo that's always an addon release (`v0.5.0` beats `0.1.1`), which has no plugin files, so BRAT couldn't install the plugin from here. The plugin repo only holds releases; the source stays here.
+
+### Setting it up (once)
+
+1. Create the public repo `zednx/spicy-side-quests-obsidian` (empty: no README or licence, the workflow adds them).
+2. Create a fine-grained token: **Repository access** only `zednx/spicy-side-quests-obsidian`, **Permissions → Contents: Read and write**.
+3. Add it to this repo as the Actions secret `PLUGIN_REPO_TOKEN` (Settings → Secrets and variables → Actions).
 
 Addon releases keep using `v`-prefixed tags (`v0.1.0`), so the two never collide.
 
 ## Getting listed in Obsidian's Community Plugins
 
-Until it's listed, people can install it with BRAT (`zednx/spicy-side-quests`).
+Until it's listed, people can install it with BRAT (`zednx/spicy-side-quests-obsidian`).
 
 To submit it:
 1. Make sure a plugin release exists (above).
@@ -25,7 +35,7 @@ To submit it:
      "name": "Spicy Side Quests",
      "author": "zednx",
      "description": "Sync a todo note with the Spicy Side Quests addon for World of Warcraft: Forever. Add side quests here, tick them off in game.",
-     "repo": "zednx/spicy-side-quests"
+     "repo": "zednx/spicy-side-quests-obsidian"
    }
    ```
 3. Open a pull request and fill in its checklist. An automated bot checks the release first, then Obsidian's team reviews it by hand, which can take a few weeks.

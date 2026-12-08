@@ -1,5 +1,10 @@
 # Changelog
 
+## Obsidian plugin 0.2.0
+
+- **Install with BRAT from `zednx/spicy-side-quests-obsidian`**, the plugin's own release repo. BRAT couldn't install it from `zednx/spicy-side-quests`, because it always picked an addon release, which has no plugin files. Thanks for the report!
+- Keeps the addon's newer markdown: tracked goals (`[item:: 14047 x150]`, `[gold:: 500]`, `[craft:: ...]`, `[rep:: ...]`, `[currency:: ...]`, `[skill:: ...]`, from addon 0.5.0) and reminder places (`@Stormwind City`, `[zone:: ...]`, from 0.4.0).
+
 ## v0.5.0
 
 ### Addon
