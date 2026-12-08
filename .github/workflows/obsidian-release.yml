@@ -64,7 +64,7 @@ jobs:
           cat > notes.md <<'NOTES'
           Obsidian plugin for Spicy Side Quests: keeps a note in your vault in sync with the WoW Forever addon. Desktop only.
 
-          **Install with BRAT:** add the beta plugin `zednx/spicy-side-quests-obsidian`.
+          **Install:** in Obsidian, Settings → Community plugins → Browse → Spicy Side Quests.
           **Manual install:** copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/spicy-side-quests/`, then enable it under Settings → Community plugins.
 
           `main.js` was built by GitHub Actions from this tag's source. To check: `gh attestation verify main.js --repo zednx/spicy-side-quests`

@@ -116,10 +116,8 @@ Syncs a note in your vault while Obsidian is open. Desktop only. Besides that no
 <details>
 <summary><b>Install and set up</b></summary>
 
-1. In Obsidian, go to **Settings → Community plugins → Browse**, install **BRAT** and enable it. BRAT installs plugins straight from GitHub.
-2. Open the command palette (`Ctrl/Cmd+P`), run **BRAT: Add a beta plugin**, and enter `zednx/spicy-side-quests-obsidian` (the plugin's own release repo).
-3. Enable **Spicy Side Quests** under **Settings → Community plugins**.
-4. Open its settings:
+1. In Obsidian, go to **Settings → Community plugins → Browse**, search for **Spicy Side Quests**, then **Install** and **Enable** ([listing](https://community.obsidian.md/plugins/spicy-side-quests)).
+2. Open its settings:
    - **Side quests note:** pick a note, or type a new name and it's created on the first sync.
    - **WoW Forever folder:** click **Find**, or paste the path, e.g. `C:\Program Files (x86)\World of Warcraft\_forever_`. It should say **✓ Addon found**.
    - **WoW account:** only shown if you have more than one. *Auto* picks the one you played last.
@@ -151,13 +149,13 @@ The first sync merges what's in the game with what's in the note. Nothing is del
 </details>
 
 <details>
-<summary><b>Install without BRAT</b></summary>
+<summary><b>Install by hand</b></summary>
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the latest release on the plugin's [Releases](https://github.com/zednx/spicy-side-quests-obsidian/releases) page.
 2. Put them in `<your vault>/.obsidian/plugins/spicy-side-quests/`.
 3. Restart Obsidian and enable the plugin.
 
-BRAT is easier for updates: it checks for new versions for you.
+Installing from Community plugins is easier for updates: Obsidian checks for new versions for you.
 
 </details>
 

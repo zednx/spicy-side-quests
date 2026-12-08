@@ -103,7 +103,7 @@ Want to add side quests when you're not playing? Keep the addon in sync with a m
 ```
 
 - **Desktop app** (Windows 10/11, easiest): one small `.exe`, no installer. Add, tick and edit your side quests in a window, or edit the whole markdown file, and it syncs with the game while it's open. Download `SpicySideQuests-vX.Y.Z.exe` from the GitHub Releases page.
-- **Obsidian plugin** (recommended for Obsidian users): installs inside Obsidian on desktop, with a settings page to pick your note and WoW folder. Nothing to download or run. Install it with the **BRAT** plugin: *BRAT: Add a beta plugin* → `zednx/spicy-side-quests-obsidian`.
+- **Obsidian plugin** (recommended for Obsidian users): installs inside Obsidian on desktop, with a settings page to pick your note and WoW folder. Nothing to download or run. Install it from Obsidian's **Community plugins** (search for *Spicy Side Quests*), or see its [listing](https://community.obsidian.md/plugins/spicy-side-quests).
 - **Sync script**, for any markdown file: uses the PowerShell built into Windows 10/11 (nothing to install), or Node.js on Linux and macOS. It's plain, readable source code running in a terminal window that shows every change.
 
 Whichever you pick:

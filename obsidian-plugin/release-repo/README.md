@@ -12,13 +12,11 @@ This repo holds the plugin's releases and its source (`obsidian-plugin/`, plus t
 
 ## Install
 
-1. In Obsidian, go to **Settings → Community plugins → Browse**, install **BRAT** and enable it.
-2. Open the command palette (`Ctrl/Cmd+P`), run **BRAT: Add a beta plugin**, and enter `zednx/spicy-side-quests-obsidian`.
-3. Enable **Spicy Side Quests** under **Settings → Community plugins**, then open its settings.
+In Obsidian, go to **Settings → Community plugins → Browse**, search for **Spicy Side Quests**, then **Install** and **Enable**, and open its settings. Listing: [community.obsidian.md](https://community.obsidian.md/plugins/spicy-side-quests).
 
 Setup and use: see the [main README](https://github.com/zednx/spicy-side-quests#obsidian-plugin).
 
-Without BRAT: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/zednx/spicy-side-quests-obsidian/releases) into `<your vault>/.obsidian/plugins/spicy-side-quests/`, restart Obsidian and enable the plugin.
+By hand: download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/zednx/spicy-side-quests-obsidian/releases) into `<your vault>/.obsidian/plugins/spicy-side-quests/`, restart Obsidian and enable the plugin.
 
 ## Build from source
 
