@@ -2,6 +2,9 @@
 
 A WoW Forever addon (in-game side quest/todo list) with optional markdown sync, through a companion script (PowerShell or Node) or an Obsidian plugin.
 
+
+**Read `docs/wowf-notes.md` first** when working on the addon: everything learned about WoW Forever (blocked APIs, secret values, addon-message limits, family names, protected actions, UI quirks) and the Spicy suite's conventions. Add to it when something new is verified in game.
+
 ## Layout
 
 | Path | What |
