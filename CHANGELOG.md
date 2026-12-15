@@ -3,9 +3,13 @@
 ## v0.6.0
 
 ### Addon
-- New: **side quests for one character**. Add `[for:: Character Name]` to a category, like `## Sleeping Bag Quest [for:: Spicy Kaelia]` in your markdown file (or in a category you type in game), and only that character lists it, counts it, gets its zone reminders and ticks off its goals. Use the whole name, family name included: it must match exactly, so characters that share a given name stay apart. Name several with commas. Categories without one still show on every character, and the window shows the category without the `[for:: ...]`. `/ssq me` shows the name a character goes by. Thanks for the idea!
-- **Show other characters' quests** in `/ssq config` (or `/ssq others`) lists them anyway, in grey with who they're for, still without reminders.
+- New: **side quests for one character**. Add `[for:: Character Name]` to a heading, like `## Sleeping Bag Quest [for:: Spicy Kaelia]`, or to a single side quest, and only that character lists it, counts it, gets its zone reminders and ticks off its goals. A side quest's own tag wins over its heading's. Use the whole name, family name included: it must match exactly, so characters that share a given name stay apart. Name several with commas. `/ssq me` shows the name a character goes by. Thanks for the idea!
+- Right-click a side quest or a heading to tick who it's for, or pick it with the new person chip when you add one. Your characters are listed as you log in on them.
+- The person button next to Open / All / Done shows this character's side quests, every character's (grey, with who they're for) or one alt's. `/ssq others` and `/ssq as <name>` do the same.
 - Category names can now be up to 120 characters (was 60), so there's room for a few names.
+
+### Companion and desktop app
+- A heading that only gained or lost its `[for:: ...]` in game is renamed in place in your notes, rather than left behind empty.
 
 ## Obsidian plugin 0.2.2
 

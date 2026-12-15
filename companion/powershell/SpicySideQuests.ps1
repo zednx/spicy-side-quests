@@ -425,6 +425,8 @@ function Get-MdItems($doc) {
 
 # Values written into the file are reduced to one safe line each, so data from the
 # game can never add extra lines, headings or todos to your notes.
+# A heading's text without its "[for:: Name]" fields (they tie it to characters in game).
+function Remove-ForField([string]$s) { (($s -replace '(?i)\s*\[for::[^\]]*\]', '') -replace '\s+', ' ').Trim() }
 function Get-CleanCategory([string]$c) { $v = (Get-OneLine $c) -replace '^#+\s*', ''; if ($v) { $v } else { $script:DEFAULT_CATEGORY } }
 
 function Format-TodoLine($item) {
@@ -482,6 +484,27 @@ function Format-Markdown($doc, $items) {
       continue
     }
     $sec.out.Add($line.raw)
+  }
+
+  # A heading the game renamed only by its "[for:: Name]" field is retitled in place.
+  $used = New-Object 'System.Collections.Generic.HashSet[string]'
+  foreach ($i in $items) { if (-not $i.deleted) { [void]$used.Add($i.category.ToLowerInvariant()) } }
+  foreach ($item in $items) {
+    if ($item.deleted -or $placed.Contains($item.id)) { continue }
+    $want = $item.category.ToLowerInvariant()
+    $has = $false
+    foreach ($s in $sections) { if ($s.headed -and $s.category.ToLowerInvariant() -ceq $want) { $has = $true; break } }
+    if ($has) { continue }
+    foreach ($s in $sections) {
+      if ($s.headed -and -not $used.Contains($s.category.ToLowerInvariant()) -and
+          (Remove-ForField $s.category).ToLowerInvariant() -ceq (Remove-ForField $item.category).ToLowerInvariant()) {
+        $lm = [regex]::Match($s.out[0], '^#{2,6}[ \t]+')
+        $level = if ($lm.Success) { $lm.Value } else { '## ' }
+        $s.out[0] = $level + (Get-CleanCategory $item.category)
+        $s.category = $item.category
+        break
+      }
+    }
   }
 
   foreach ($item in $items) {

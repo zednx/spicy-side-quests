@@ -133,6 +133,42 @@ test("a [for:: ] field in a heading stays part of the category (the addon reads 
   );
 });
 
+test("a [for:: ] field on a task stays in its text, both ways", () => {
+  const src = "## Errands\n- [ ] Get the bag #bags [zone:: Durotar] [for:: Spicy One] ^t1\n";
+  const doc = parseMarkdown(src);
+  const md = mdItems(doc);
+  assert.equal(md[0].text, "Get the bag [for:: Spicy One]");
+  assert.equal(md[0].zone, "Durotar");
+  assert.deepEqual(md[0].tags, ["bags"]);
+  const out = renderMarkdown(doc, [item({ id: "t1", text: "Get the bag [for:: Spicy Two]", tags: ["bags"], zone: "Durotar", category: "Errands" })]);
+  assert.equal(out, "## Errands\n- [ ] Get the bag [for:: Spicy Two] #bags [zone:: Durotar] ^t1\n");
+});
+
+test("a heading the game ties to a character is retitled in place", () => {
+  const src = "# Notes\n\n### Sleeping Bag Quest\n- [ ] Step one ^s1\n- [ ] Step two ^s2\n\n## Later\n- [ ] Other ^o1\n";
+  const doc = parseMarkdown(src);
+  const cat = "Sleeping Bag Quest [for:: Spicy One]";
+  const items = [
+    item({ id: "s1", text: "Step one", category: cat }),
+    item({ id: "s2", text: "Step two", category: cat }),
+    item({ id: "o1", text: "Other", category: "Later" }),
+  ];
+  assert.equal(
+    renderMarkdown(doc, items),
+    "# Notes\n\n### Sleeping Bag Quest [for:: Spicy One]\n- [ ] Step one ^s1\n- [ ] Step two ^s2\n\n## Later\n- [ ] Other ^o1\n",
+  );
+  // and back to everyone
+  const back = parseMarkdown(renderMarkdown(doc, items));
+  assert.equal(
+    renderMarkdown(back, items.map((i) => (i.id === "o1" ? i : { ...i, category: "Sleeping Bag Quest" }))),
+    "# Notes\n\n### Sleeping Bag Quest\n- [ ] Step one ^s1\n- [ ] Step two ^s2\n\n## Later\n- [ ] Other ^o1\n",
+  );
+  // a heading that still has side quests isn't taken over
+  const split = renderMarkdown(doc, [items[0], item({ id: "s2", text: "Step two", category: "Sleeping Bag Quest" }), items[2]]);
+  assert.match(split, /### Sleeping Bag Quest\n- \[ \] Step two \^s2/);
+  assert.match(split, /## Sleeping Bag Quest \[for:: Spicy One\]\n- \[ \] Step one \^s1/);
+});
+
 test("CRLF files stay CRLF", () => {
   const doc = parseMarkdown("## A\r\n- [ ] One ^a1\r\n");
   const out = renderMarkdown(doc, [item({ id: "a1", text: "One", category: "A", done: true })]);

@@ -274,8 +274,8 @@ local function create()
 		function() return S().zoneReminders end,
 		function(v) S().zoneReminders = v end), 0)
 	add(makeCheck(panel, "Show other characters' quests",
-		function() return S().showOtherChars end,
-		function(v) S().showOtherChars = v end), 0)
+		function() return ns:CharView() == "all" end,
+		function(v) ns:SetCharView(v and "all" or "me") end), 0)
 
 	ns.soundDropdown = makeDropdown(panel, "Reminder sound",
 		function() return ns:SoundChoices() end,

@@ -67,7 +67,8 @@ Works entirely in-game. If you like keeping notes outside the game, **optional**
 | `/spicy` or `/ssq` | Show or hide the window (opens it if it's minimised) |
 | `/ssq add <text>` | Add a side quest |
 | `/ssq config` | Settings |
-| `/ssq others` | Show or hide side quests meant for your other characters |
+| `/ssq others` | Show every character's side quests, or just this one's |
+| `/ssq as <name>` | Show another character's list (`/ssq as me` to go back) |
 | `/ssq me` | Show the name this character matches in `[for:: ...]` |
 | `/ssq reset` | Reset the window position |
 
@@ -90,7 +91,7 @@ Loot chest @52.1, 41.3
 
 ## Side quests for one character
 
-Add `[for:: Character Name]` to a category, and its side quests only show on that character:
+Add `[for:: Character Name]` to a heading or to one side quest, and it only shows on that character:
 
 ```markdown
 ## Sleeping Bag Quest [for:: Spicy Kaelia]
@@ -98,13 +99,17 @@ Add `[for:: Character Name]` to a category, and its side quests only show on tha
 
 ## Sleeping Bag Quest [for:: Spicy Doran, Spicy Vessa]
 - [ ] Get the pattern [zone:: Ashenvale]
+
+## Errands
+- [ ] Train First Aid [zone:: Ironforge] [for:: Spicy Doran]
 ```
 
 - Your other characters don't list them, count them or get zone reminders for them, and their goals are only ticked off by that character.
+- A side quest's own `[for:: ...]` wins over its heading's, so one step under Kaelia's heading can still be Doran's.
 - Write the character's whole name, family name included (`Spicy Kaelia`). It has to match exactly (capitals and spaces don't matter), so `Spicy Doran` never matches `Spicy Kaelia`. Type `/ssq me` in game to see the name a character goes by.
 - Name several characters with commas, or keep a copy per character as above if each should tick it off on their own (a side quest is one item, so ticking it off ticks it off everywhere).
-- It works the same for a category you type in game, like `Sleeping Bag Quest [for:: Spicy Kaelia]`. The window shows just *Sleeping Bag Quest*.
-- To see them anyway, turn on **Show other characters' quests** in `/ssq config` (or type `/ssq others`). They're listed in grey with who they're for, still with no zone reminders.
+- In game, **right-click a side quest** (or a heading) and tick who it's for, or use the person chip next to Note / Gold / Item when you add one. Your characters are listed as you log in on them. The window never shows the `[for:: ...]` itself.
+- The **person button** next to Open / All / Done picks whose list you see: this character (the default), every character, or one alt. Other characters' side quests are grey, with who they're for, and never remind you. `/ssq others` and `/ssq as Spicy Doran` do the same from chat.
 
 ## Zone reminders
 

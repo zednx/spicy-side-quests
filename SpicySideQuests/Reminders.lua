@@ -115,7 +115,7 @@ function ns:CheckZoneReminders()
 		or (#due .. " side quests in " .. self.Escape(where) .. ":"))
 	for i = 1, math.min(#due, MAX_LINES) do
 		local item = due[i]
-		local line = "  - " .. self.Escape(item.text)
+		local line = "  - " .. self.Escape(self.StripFor(item.text))
 		if item.x and item.y then line = line .. string.format(" |cffffd100(%.1f, %.1f)|r", item.x, item.y) end
 		print(line)
 	end

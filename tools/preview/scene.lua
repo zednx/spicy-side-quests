@@ -2,7 +2,7 @@
 -- opens one screen, and writes everything drawn to a JSON scene for tools/preview/render.js.
 --   lua5.1 tools/preview/scene.lua <screen> <out.json> [tall] [clicks]
 -- Screens: main, typing (the input with text in it), categories (the category list open),
--- chilli and overlay (minimised), settings, alts (per-character categories). Add ":classic" or ":modern" for another theme
+-- chilli and overlay (minimised), settings, alts/altsme/altmenu/altheader/altview/altchip (side quests for one character). Add ":classic" or ":modern" for another theme
 -- (e.g. main:classic). clicks: object ids to click after the screen opens ("12,340").
 local screen, out, tall, clicks = arg[1] or "main", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
 
@@ -176,16 +176,24 @@ add("Herbalism to 300", "Professions", { done = true, track = "skill 182 300" })
 add("Farm Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands", track = "item 14047 150" })
 add("Stormwind to Revered", "Reputation", { track = "rep 72 7" })
 add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
-if name == "alts" then
-	-- categories for one character: the fake player is "Tester", so "My Alt"'s is greyed out (shown on request)
-	SpicySideQuestsDB.settings.showOtherChars = true
-	SpicySideQuestsDB.settings.collapsed = { ["Gold & Gear"] = true, Professions = true }
-	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest [for:: Tester]")
-	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest [for:: My Alt]")
-	add("Get the sleeping bag pattern", "Sleeping Bag Quest [for:: Tester]", { zone = "Ashenvale" })
-	add("Get the sleeping bag pattern", "Sleeping Bag Quest [for:: My Alt]", { zone = "Ashenvale" })
+local ALTS = { alts = "all", altsme = "me", altmenu = "all", altview = "me", altchip = "me", altheader = "all" }
+if ALTS[name] then
+	-- side quests for one character: the fake player is "Spicy Kaelia"; "Spicy Doran" is an alt
+	UnitNameUnmodified = function() return "Spicy", "Kaelia" end
+	SpicySideQuestsDB.characters = { ["Spicy Kaelia"] = true, ["Spicy Doran"] = true, ["Spicy Vessa"] = true }
+	SpicySideQuestsDB.settings.charView = ALTS[name]
+	SpicySideQuestsDB.settings.collapsed = { ["Gold & Gear"] = true, Professions = true, Reputation = true }
+	local KAELIA, DORAN = "Sleeping Bag Quest [for:: Spicy Kaelia]", "Sleeping Bag Quest [for:: Spicy Doran]"
+	table.insert(SpicySideQuestsDB.categories, KAELIA)
+	table.insert(SpicySideQuestsDB.categories, DORAN)
+	table.insert(SpicySideQuestsDB.categories, "Errands")
+	add("Get the sleeping bag pattern", KAELIA, { zone = "Ashenvale" })
+	add("Collect 8 Wool Cloth", KAELIA, { track = "item 2592 8" })
+	add("Get the sleeping bag pattern", DORAN, { zone = "Ashenvale" })
+	add("Collect 8 Wool Cloth", DORAN, { done = true })
+	add("Train First Aid [for:: Spicy Doran]", "Errands", { zone = "Ironforge" })
+	add("Sell the green gear", "Errands", { tags = { "gold" } })
 end
-
 for _, f in ipairs(ALLFRAMES) do
 	if f.__events and f.__events.ADDON_LOADED and f.__scripts.OnEvent then f.__scripts.OnEvent(f, "ADDON_LOADED", "SpicySideQuests") end
 end
@@ -219,7 +227,20 @@ elseif name == "settings" then
 	panel:Show() -- (the fake's SetShown doesn't run OnShow)
 	panel:ClearAllPoints()
 	panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 790, -120)
-elseif name ~= "main" and name ~= "chilli" and name ~= "overlay" and name ~= "alts" then
+elseif name == "altmenu" or name == "altheader" then
+	-- right-click a side quest (or a heading)
+	for _, o in ipairs(ALLFRAMES) do
+		local want = name == "altmenu" and o.item and o.item.text == "Train First Aid [for:: Spicy Doran]"
+			or name == "altheader" and o.header == "Sleeping Bag Quest [for:: Spicy Doran]"
+		if want and o.__scripts and o.__scripts.OnClick then o.__scripts.OnClick(o, "RightButton") break end
+	end
+elseif name == "altview" then
+	win.viewChar.__scripts.OnClick(win.viewChar)
+elseif name == "altchip" then
+	win.catBox:SetText("Errands")
+	win.textBox:SetText("Fish for Deviate Fish @The Barrens [for:: Spicy Doran]")
+	win.forChip.__scripts.OnClick(win.forChip)
+elseif name ~= "main" and name ~= "chilli" and name ~= "overlay" and not ALTS[name] then
 	error("unknown screen: " .. tostring(screen))
 end
 for _ = 1, 3 do fake.runTimers() end

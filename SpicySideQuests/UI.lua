@@ -38,6 +38,10 @@ local GOAL_MODES = {
 local goalMode = "note"
 local pendingTrack -- a goal picked in a picker, waiting for Add
 local openPicker, layoutChips -- (made with the window)
+local menu -- the right-click / character menu (made with the window)
+local itemMenu, headerMenu -- (below)
+local OTHER = "|cff8c8c8c" -- another character's side quests (grey)
+local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 -- The list ends above the composer, which grows when the chips take two lines.
 local LIST_BOTTOM = 122
 local listBottom = LIST_BOTTOM
@@ -183,15 +187,17 @@ local function showItemTooltip(row)
 	local item = row.item
 	if not item then return end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(escape(item.text), 1, 1, 1, true)
-	GameTooltip:AddLine(escape(item.category), 1, 0.82, 0)
+	GameTooltip:AddLine(escape(ns.StripFor(item.text)), 1, 1, 1, true)
+	GameTooltip:AddLine(escape(ns.CategoryLabel(item.category)), 1, 0.82, 0)
+	local owners = ns.ItemOwners(item)
+	if owners then GameTooltip:AddLine("For " .. escape(table.concat(owners, ", ")), 0.75, 0.75, 0.75, true) end
 	if item.tags and #item.tags > 0 then
 		GameTooltip:AddLine(escape("#" .. table.concat(item.tags, " #")), 0.4, 0.73, 1, true)
 	end
 	local loc = ns.FormatLocation(item)
 	if loc then GameTooltip:AddLine(escape(loc), 1, 0.82, 0) end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("Click: complete  |  Right-click: edit", 0.6, 0.6, 0.6)
+	GameTooltip:AddLine("Click: complete  |  Right-click: edit or assign", 0.6, 0.6, 0.6)
 	if loc then GameTooltip:AddLine("Map icon: set waypoint", 0.6, 0.6, 0.6) end
 	GameTooltip:Show()
 end
@@ -263,8 +269,7 @@ local function createRow(i)
 	row:SetScript("OnClick", function(self, button)
 		if self.header then
 			if button == "RightButton" then
-				f.catBox:SetText(self.header)
-				f.textBox:SetFocus()
+				if menu then menu:OpenAtCursor(self, headerMenu(self.header)) end
 			else
 				local c = S().collapsed
 				c[self.header] = not c[self.header] or nil
@@ -272,7 +277,7 @@ local function createRow(i)
 			end
 		elseif self.item then
 			if button == "RightButton" then
-				ns:BeginEdit(self.item)
+				if menu then menu:OpenAtCursor(self, itemMenu(self.item)) else ns:BeginEdit(self.item) end
 			else
 				ns:KeepOpen(self.item.id, self.item.done)
 				ns:SetDone(self.item.id, not self.item.done)
@@ -285,8 +290,10 @@ local function createRow(i)
 			showItemTooltip(self)
 		elseif self.header then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(escape(self.header), 1, 0.82, 0)
-			GameTooltip:AddLine("Click: collapse/expand  |  Right-click: add here", 0.6, 0.6, 0.6)
+			GameTooltip:AddLine(escape(ns.CategoryLabel(self.header)), 1, 0.82, 0)
+			local owners = ns.ForNames(self.header)
+			if owners then GameTooltip:AddLine("For " .. escape(table.concat(owners, ", ")), 0.75, 0.75, 0.75, true) end
+			GameTooltip:AddLine("Click: collapse/expand  |  Right-click: add here or assign", 0.6, 0.6, 0.6)
 			GameTooltip:Show()
 		end
 	end)
@@ -327,9 +334,11 @@ local function layoutRow(row, data, rowH, width)
 		row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
 		local name = escape(ns.CategoryLabel(data.header)) -- (without its "[for:: ...]")
 		if t.upper then name = name:upper() end
+		local owners = ns.ForNames(data.header)
 		if data.other then -- another character's (shown on request): grey, with who it's for
-			local who = escape(table.concat(ns.CategoryOwners(data.header) or {}, ", "))
-			name = "|cff8c8c8c" .. name .. " (" .. who .. ")|r"
+			name = OTHER .. name .. (owners and (" (" .. escape(table.concat(owners, ", ")) .. ")") or "") .. "|r"
+		elseif owners and ns:CharView() ~= "me" then
+			name = name .. " " .. OTHER .. "(" .. escape(table.concat(owners, ", ")) .. ")|r"
 		end
 		row.label:SetText(name)
 		row.count:SetText(t.count .. data.open .. "/" .. data.total .. "|r")
@@ -390,12 +399,20 @@ local function layoutRow(row, data, rowH, width)
 	row.label:SetWidth(labelW)
 
 	local coords = item.x and item.y and string.format("%.1f, %.1f", item.x, item.y) or nil
-	local text = itemText(item.text, item.tags, item.zone, coords, item.done)
+	local shown = ns.StripFor(item.text) -- (without its "[for:: ...]")
+	local text = itemText(shown, item.tags, item.zone, coords, item.done)
 	if goal and goal.name and not item.done then
 		-- the item's name in its rarity colour
-		text = goalText(item.text, goal) .. text:sub(#escape(item.text) + 1)
+		text = goalText(shown, goal) .. text:sub(#escape(shown) + 1)
 	end
-	row.label:SetText(item.done and (DONE_COLOR .. text .. "|r") or text)
+	-- its own characters, when they differ from this view (or the list shows everyone's)
+	local own = ns.ForNames(item.text)
+	if own and (data.other or ns:CharView() ~= "me") then
+		text = text .. " " .. OTHER .. "(" .. escape(table.concat(own, ", ")) .. ")|r"
+	end
+	if item.done then text = DONE_COLOR .. text .. "|r"
+	elseif data.other then text = OTHER .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+	row.label:SetText(text)
 
 	local h = rowH
 	local lines = 1
@@ -518,7 +535,7 @@ local function updateMini()
 		local item = items[i]
 		if item then
 			local goal = ns:Goal(item)
-			local text = itemText(item.text, item.tags, item.zone, nil, false)
+			local text = itemText(ns.StripFor(item.text), item.tags, item.zone, nil, false)
 			local y = -30 - (i - 1) * 18
 			line:ClearAllPoints()
 			line:SetPoint("TOPLEFT", 12, y)
@@ -527,7 +544,7 @@ local function updateMini()
 			if goal then
 				local t = ns:Theme()
 				-- like a quest tracker: icon, name and progress (no tags or place)
-				text = inlineIcon(goal.icon, 14) .. goalText(item.text, goal)
+				text = inlineIcon(goal.icon, 14) .. goalText(ns.StripFor(item.text), goal)
 				line.progress:SetText(ns.GoalText(goal))
 				line.progress:SetTextColor(t.header[1], t.header[2], t.header[3])
 				line.progress:Show()
@@ -574,7 +591,10 @@ local function updateTitle()
 		f.title:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
 	end
 	local open = countOpen()
-	f.openCount:SetText(t.count .. (t.logo and (open .. " open") or ("(" .. open .. ")")) .. "|r")
+	local v = ns:CharView()
+	local who = v == "all" and " · everyone" or v ~= "me" and (" · " .. escape(v)) or ""
+	f.openCount:SetText(t.count .. (t.logo and (open .. " open") or ("(" .. open .. ")")) .. who .. "|r")
+	f.viewChar:SetAlpha(v == "me" and 0.6 or 1)
 end
 
 function ns:Refresh()
@@ -646,7 +666,7 @@ local function updatePreview()
 	if cat == "" then cat = ns.DEFAULT_CATEGORY end
 	if raw == "" then
 		f.preview:SetText(t.count .. (editingId and "Editing: Enter saves, Esc cancels"
-			or ("Enter adds it to " .. escape(cat))) .. "|r")
+			or ("Enter adds it to " .. escape(ns.CategoryLabel(cat)))) .. "|r")
 		return
 	end
 	local input, track = ns.ExtractGoal(raw, editingId and ns.db.items[editingId] and ns.db.items[editingId].track)
@@ -656,12 +676,16 @@ local function updatePreview()
 		if goldTrack then input, track = goldText, goldTrack end
 	end
 	local text, tags, loc = ns.ParseInput(input)
+	local forNames = ns.ForNames(text)
+	text = ns.StripFor(text)
 	if text == "" then text = "..." end
 	local zone = loc and (loc.zone or (loc.here and "here")) or nil
 	local coords = loc and loc.x and string.format("%.1f, %.1f", loc.x, loc.y) or nil
 	local body = itemText(text, tags, zone, coords, false)
 	local goal = track and ns:Goal({ track = track })
-	local extra = "  " .. t.count .. "in " .. escape(cat) .. "|r"
+	local extra = "  " .. t.count .. "in " .. escape(ns.CategoryLabel(cat)) .. "|r"
+	forNames = forNames or ns.ForNames(cat)
+	if forNames then extra = extra .. "  " .. t.count .. "for " .. escape(table.concat(forNames, ", ")) .. "|r" end
 	local badge
 	if goal then
 		body = inlineIcon(goal.icon, 14) .. goalText(text, goal) .. body:sub(#escape(text) + 1)
@@ -1074,6 +1098,216 @@ local function createCategoryList()
 	return cl
 end
 
+-- A small menu (right-click on a row, and the character buttons). build() returns its entries:
+-- { text, tick, title, keep, func }; keep: stays open and rebuilds (for ticking several).
+local MENU_ROWS = 12
+local function createMenu()
+	local m = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	m:SetWidth(200)
+	m:SetFrameStrata("FULLSCREEN_DIALOG")
+	m:SetClampedToScreen(true)
+	m:EnableMouse(true)
+	m:EnableMouseWheel(true)
+	ns.StylePanel(m, function() return 0.97 end, true)
+	m:Hide()
+	m.rows, m.offset, m.entries = {}, 0, {}
+
+	local function render()
+		local e = m.entries
+		for i, r in ipairs(m.rows) do
+			local entry = e[m.offset + i]
+			r.entry = entry
+			if entry then
+				r.label:SetText(entry.title and (MUTED .. entry.text .. "|r") or entry.text)
+				r.label:SetPoint("LEFT", entry.title and 6 or 20, 0)
+				r.tick:SetShown(entry.tick and true or false)
+				r:EnableMouse(not entry.title)
+				r:Show()
+			else
+				r:Hide()
+			end
+		end
+		m:SetHeight(math.max(1, math.min(#e, MENU_ROWS)) * 18 + 8)
+	end
+	m.render = render
+	for i = 1, MENU_ROWS do
+		local r = CreateFrame("Button", nil, m)
+		r:SetSize(192, 18)
+		r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 18)
+		ns.StyleRow(r)
+		r.tick = r:CreateTexture(nil, "ARTWORK")
+		r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		r.tick:SetSize(14, 14)
+		r.tick:SetPoint("LEFT", 2, 0)
+		r.label = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		r.label:SetPoint("LEFT", 20, 0)
+		r.label:SetPoint("RIGHT", -4, 0)
+		r.label:SetJustifyH("LEFT")
+		r.label:SetWordWrap(false)
+		r:SetScript("OnClick", function(self)
+			local entry = self.entry
+			if not entry or entry.title then return end
+			if entry.func then entry.func() end
+			if entry.keep and m:IsShown() then
+				m.entries = m.build()
+				render()
+			else
+				m:Hide()
+			end
+		end)
+		m.rows[i] = r
+	end
+	m:SetScript("OnMouseWheel", function(_, delta)
+		m.offset = math.max(0, math.min(m.offset - delta * 2, #m.entries - MENU_ROWS))
+		render()
+	end)
+	-- a click anywhere else closes it
+	pcall(m.RegisterEvent, m, "GLOBAL_MOUSE_DOWN")
+	m:SetScript("OnEvent", function()
+		if m:IsShown() and not m:IsMouseOver() and not (m.anchor and m.anchor:IsMouseOver()) then m:Hide() end
+	end)
+
+	-- anchor: the frame it opens from (clicking it again closes it); up: opens upwards.
+	function m:Open(anchor, build, up)
+		if self:IsShown() and self.anchor == anchor and self.build == build then self:Hide() return end
+		self.anchor, self.build, self.offset = anchor, build, 0
+		self.entries = build()
+		render()
+		self:ClearAllPoints()
+		if up then
+			self:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3)
+		else
+			self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3)
+		end
+		self:Show()
+	end
+	-- at the mouse (right-clicks on rows)
+	function m:OpenAtCursor(owner, build)
+		self:Open(owner, build)
+		local x, y = GetCursorPosition and GetCursorPosition()
+		if not (x and y) then return end
+		local scale = UIParent:GetEffectiveScale() or 1
+		self:ClearAllPoints()
+		self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 4, y / scale + 4)
+	end
+	return m
+end
+
+-- Menu entries that tie something to characters: "Everyone", then each known character
+-- (ticks; several can be ticked). get(): the names now (nil = everyone); set(names).
+local function characterEntries(entries, get, set, everyone)
+	local cur = get() or {}
+	local function has(name)
+		for _, n in ipairs(cur) do
+			if ns.NameKey(n) == ns.NameKey(name) then return true end
+		end
+	end
+	entries[#entries + 1] = { text = everyone or "Everyone", tick = #cur == 0, keep = true, func = function() set(nil) end }
+	local me = ns.PlayerFullName()
+	local known = ns:KnownCharacters()
+	for _, name in ipairs(known) do
+		local label = escape(name)
+		if me and ns.NameKey(name) == ns.NameKey(me) then label = label .. MUTED .. "  (this one)|r" end
+		entries[#entries + 1] = { text = label, tick = has(name), keep = true, func = function()
+			local new, on = {}, has(name)
+			for _, n in ipairs(cur) do
+				if ns.NameKey(n) ~= ns.NameKey(name) then new[#new + 1] = n end
+			end
+			if not on then new[#new + 1] = name end
+			set(new)
+		end }
+	end
+	if #known <= 1 then
+		entries[#entries + 1] = { text = "Alts appear as you log in on them", title = true }
+	end
+	return entries
+end
+
+-- Right-click on a side quest: edit, or choose who it's for.
+function itemMenu(item)
+	local id = item.id
+	return function()
+		local e = {
+			{ text = "Edit", func = function() if ns.db.items[id] then ns:BeginEdit(ns.db.items[id]) end end },
+			{ text = "For", title = true },
+		}
+		local inherited = ns.ForNames(item.category)
+		return characterEntries(e,
+			function() return ns.db.items[id] and ns.ForNames(ns.db.items[id].text) end,
+			function(names) ns:SetItemOwners(id, names) end,
+			inherited and ("Same as heading (" .. escape(table.concat(inherited, ", ")) .. ")") or "Everyone")
+	end
+end
+
+-- Right-click on a heading: add a side quest here, or choose who the whole heading is for.
+function headerMenu(cat)
+	return function()
+		local e = {
+			{ text = "Add a side quest here", func = function()
+				f.catBox:SetText(cat)
+				f.textBox:SetFocus()
+			end },
+			{ text = "Whole heading for", title = true },
+		}
+		return characterEntries(e,
+			function() return ns.ForNames(cat) end,
+			function(names) cat = ns:SetCategoryOwners(cat, names) end)
+	end
+end
+
+-- Who the composer's side quest is for: its "[for:: ...]", or the category's.
+local function composerOwners()
+	return ns.ForNames(f.textBox:GetText())
+end
+
+local function updateForChip()
+	if not (f and f.forChip) then return end
+	local own = composerOwners()
+	local cat = ns.ForNames(f.catBox:GetText())
+	local label
+	if own then
+		label = #own == 1 and escape(own[1]) or (#own .. " characters")
+	elseif cat then
+		label = MUTED .. (#cat == 1 and escape(cat[1]) or (#cat .. " characters")) .. "|r"
+	else
+		label = "Everyone"
+	end
+	f.forChip.label:SetText(label)
+	local w = math.max(60, math.min(150, math.ceil(f.forChip.label:GetStringWidth() or 40) + 34))
+	if math.abs((f.forChip:GetWidth() or 0) - w) > 0.5 then
+		f.forChip:SetWidth(w)
+		if layoutChips and list then layoutChips() end
+	end
+end
+
+local function composerMenu()
+	local e = { { text = "This side quest is for", title = true } }
+	local cat = ns.ForNames(f.catBox:GetText())
+	return characterEntries(e, composerOwners, function(names)
+		f.textBox:SetText(ns.WithFor(f.textBox:GetText(), names))
+		updateForChip()
+	end, cat and ("Same as heading (" .. escape(table.concat(cat, ", ")) .. ")") or "Everyone")
+end
+
+-- The list's character filter: this character, every character, or one of them.
+local function viewMenu()
+	local v = ns:CharView()
+	local me = ns.PlayerFullName()
+	local e = {
+		{ text = "Show side quests for", title = true },
+		{ text = "This character" .. (me and (MUTED .. "  " .. escape(me) .. "|r") or ""), tick = v == "me",
+			func = function() ns:SetCharView("me") end },
+		{ text = "Every character", tick = v == "all", func = function() ns:SetCharView("all") end },
+	}
+	for _, name in ipairs(ns:KnownCharacters()) do
+		if not (me and ns.NameKey(name) == ns.NameKey(me)) then
+			e[#e + 1] = { text = escape(name), tick = v ~= "me" and v ~= "all" and ns.NameKey(v) == ns.NameKey(name),
+				func = function() ns:SetCharView(name) end }
+		end
+	end
+	return e
+end
+
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
@@ -1102,8 +1336,10 @@ function layoutChips()
 	local avail = (f:GetWidth() or 340) - 24
 	local lines, x = 1, 0
 	local place = {}
-	for _, m in ipairs(GOAL_MODES) do
-		local b = f.chips[m.key]
+	local flow = {}
+	for _, m in ipairs(GOAL_MODES) do flow[#flow + 1] = f.chips[m.key] end
+	if f.forChip then flow[#flow + 1] = f.forChip end
+	for _, b in ipairs(flow) do
 		local w = b:GetWidth() or 58
 		if x > 0 and x + w > avail then lines, x = lines + 1, 0 end
 		place[#place + 1] = { b, lines, x }
@@ -1139,7 +1375,9 @@ local function layoutHeader()
 	f.viewDone:SetPoint("TOPRIGHT", -8, -(h + 7))
 	f.filterBox:ClearAllPoints()
 	f.filterBox:SetPoint("TOPLEFT", 14, -(h + 8))
-	f.filterBox:SetPoint("RIGHT", f.viewOpen, "LEFT", -6, 0)
+	f.viewChar:ClearAllPoints()
+	f.viewChar:SetPoint("RIGHT", f.viewOpen, "LEFT", -4, 0)
+	f.filterBox:SetPoint("RIGHT", f.viewChar, "LEFT", -6, 0)
 	list:ClearAllPoints()
 	list:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(h + 36))
 	list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, listBottom)
@@ -1239,7 +1477,7 @@ local function miniTooltip(self)
 	GameTooltip:AddLine(#items .. " open side quest" .. (#items == 1 and "" or "s"), 1, 1, 1)
 	if self == mini then
 		for i = 1, math.min(3, #items) do
-			GameTooltip:AddDoubleLine(escape(items[i].text), escape(items[i].category), 0.93, 0.9, 0.87, 0.6, 0.6, 0.6)
+			GameTooltip:AddDoubleLine(escape(ns.StripFor(items[i].text)), escape(ns.CategoryLabel(items[i].category)), 0.93, 0.9, 0.87, 0.6, 0.6, 0.6)
 		end
 		if #items > 3 then GameTooltip:AddLine("+" .. (#items - 3) .. " more", 0.6, 0.6, 0.6) end
 	end
@@ -1406,6 +1644,22 @@ function ns:CreateUI()
 	f.viewAll:SetPoint("RIGHT", f.viewDone, "LEFT", 1, 0)
 	f.viewOpen = view("open", "Open", 44)
 	f.viewOpen:SetPoint("RIGHT", f.viewAll, "LEFT", 1, 0)
+
+	-- whose side quests: this character, every character or one of them
+	menu = createMenu()
+	ns.menu = menu -- (tests)
+	f:HookScript("OnHide", function() menu:Hide() end)
+	f.viewChar = makeIconButton(f, PERSON, 18, nil, true)
+	f.viewChar:SetScript("OnClick", function(self) menu:Open(self, viewMenu) end)
+	f.viewChar:SetScript("OnEnter", function(self)
+		local v = ns:CharView()
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(v == "me" and "This character's side quests" or v == "all" and "Every character's side quests"
+			or ("Side quests for " .. escape(v)))
+		GameTooltip:AddLine("Click to show another character's, or all", 0.7, 0.7, 0.7)
+		GameTooltip:Show()
+	end)
+	f.viewChar:SetScript("OnLeave", GameTooltip_Hide)
 
 	f.filterBox = makeEditBox(f, "Search side quests or #tags")
 	f.filterBox:HookScript("OnTextChanged", function(self)
@@ -1635,6 +1889,30 @@ function ns:CreateUI()
 	end
 	f.chips.note.selected = true
 	f.picker = createPicker()
+
+	-- who the new side quest is for (writes "[for:: Name]" into the input)
+	f.forChip = makeButton(f, "", 70, 20)
+	f.forChip.label = f.forChip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.forChip.label:SetPoint("LEFT", 22, 0)
+	f.forChip.label:SetPoint("RIGHT", -6, 0)
+	f.forChip.label:SetJustifyH("LEFT")
+	f.forChip.label:SetWordWrap(false)
+	f.forChip.icon = f.forChip:CreateTexture(nil, "OVERLAY")
+	f.forChip.icon:SetTexture(PERSON)
+	f.forChip.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	f.forChip.icon:SetSize(12, 12)
+	f.forChip.icon:SetPoint("LEFT", 6, 0)
+	f.forChip:SetScript("OnClick", function(self) menu:Open(self, composerMenu, true) end)
+	f.forChip:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Who it's for")
+		GameTooltip:AddLine("Other characters won't see it or be reminded", 0.7, 0.7, 0.7)
+		GameTooltip:Show()
+	end)
+	f.forChip:SetScript("OnLeave", GameTooltip_Hide)
+	f.textBox:HookScript("OnTextChanged", updateForChip)
+	f.catBox:HookScript("OnTextChanged", updateForChip)
+	updateForChip()
 
 	-- Shift-clicking an item (bags, chat, loot...) while the input has focus links it there,
 	-- as it does in the chat box.

@@ -84,7 +84,7 @@ function ns:SetWaypoint(item)
 
 	if TomTom and TomTom.AddWaypoint then
 		local ok = pcall(TomTom.AddWaypoint, TomTom, mapID, x, y, {
-			title = ns.Escape(item.text), persistent = false, minimap = true, world = true,
+			title = ns.Escape(ns.StripFor(item.text)), persistent = false, minimap = true, world = true,
 		})
 		if ok then
 			ns.Print("TomTom waypoint: " .. where)

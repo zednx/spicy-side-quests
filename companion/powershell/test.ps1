@@ -126,6 +126,23 @@ Test 'render adds new items to their section and creates new sections' {
   Assert-Eq (Format-Markdown $doc $items) ("# T${NL}${NL}## Professions${NL}- [ ] One ^p1${NL}- [ ] Two #herb ^p2${NL}${NL}Notes${NL}${NL}## Raids${NL}- [x] Raid [zone:: Molten Core] ^r1${NL}")
 }
 
+Test 'a [for:: ] field on a task stays in its text' {
+  $doc = Read-Markdown "## Errands${NL}- [ ] Get the bag #bags [zone:: Durotar] [for:: Spicy One] ^t1${NL}"
+  $md = @(Get-MdItems $doc)
+  Assert-Eq $md[0].text 'Get the bag [for:: Spicy One]'
+  Assert-Eq $md[0].zone 'Durotar'
+}
+
+Test 'a heading the game ties to a character is retitled in place' {
+  $doc = Read-Markdown "# Notes${NL}${NL}### Sleeping Bag Quest${NL}- [ ] Step one ^s1${NL}- [ ] Step two ^s2${NL}${NL}## Later${NL}- [ ] Other ^o1${NL}"
+  $cat = 'Sleeping Bag Quest [for:: Spicy One]'
+  $items = @((New-Item2 @{ id = 's1'; text = 'Step one'; category = $cat }), (New-Item2 @{ id = 's2'; text = 'Step two'; category = $cat }), (New-Item2 @{ id = 'o1'; text = 'Other'; category = 'Later' }))
+  Assert-Eq (Format-Markdown $doc $items) "# Notes${NL}${NL}### Sleeping Bag Quest [for:: Spicy One]${NL}- [ ] Step one ^s1${NL}- [ ] Step two ^s2${NL}${NL}## Later${NL}- [ ] Other ^o1${NL}"
+  $split = Format-Markdown $doc @($items[0], (New-Item2 @{ id = 's2'; text = 'Step two'; category = 'Sleeping Bag Quest' }), $items[2])
+  Assert-True ($split.Contains("### Sleeping Bag Quest${NL}- [ ] Step two ^s2")) 'old heading kept while it has side quests'
+  Assert-True ($split.Contains("## Sleeping Bag Quest [for:: Spicy One]${NL}- [ ] Step one ^s1")) 'new heading added'
+}
+
 Test 'CRLF files stay CRLF' {
   $doc = Read-Markdown "## A`r`n- [ ] One ^a1`r`n"
   Assert-Eq (Format-Markdown $doc @((New-Item2 @{ id = 'a1'; text = 'One'; category = 'A'; done = $true }))) "## A`r`n- [x] One ^a1`r`n"

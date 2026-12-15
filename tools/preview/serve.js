@@ -9,7 +9,7 @@ const C = require('./common');
 const port = Number(process.argv[2]) || 5174;
 const PAGES = [];
 const OTHERS = [['main', 'Window'], ['typing', 'Typing'], ['linking', 'Linking an item'], ['gold', 'Gold goal'], ['pickcraft', 'Craft picker'], ['pickrep', 'Reputation picker'], ['categories', 'Category list'], ['chilli', 'Minimised: chilli'],
-  ['overlay', 'Minimised: overlay'], ['settings', 'Settings'], ['alts', 'Other characters'], ['main:classic', 'Classic'], ['main:modern', 'Modern']];
+  ['overlay', 'Minimised: overlay'], ['settings', 'Settings'], ['altsme', 'This character'], ['alts', 'Every character'], ['altmenu', 'Assign a side quest'], ['altheader', 'Assign a heading'], ['altview', 'Character filter'], ['altchip', 'For chip'], ['main:classic', 'Classic'], ['main:modern', 'Modern']];
 
 function serverUrl(kind, name) {
   if (kind === 'media') return '/media/%s.png';

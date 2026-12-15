@@ -44,7 +44,8 @@ Install from [CurseForge](https://www.curseforge.com/wow/addons/spicy-side-quest
 | `/spicy` or `/ssq` | Show or hide the window (opens it if it's minimised) |
 | `/ssq add <text>` | Add a side quest |
 | `/ssq config` | Settings |
-| `/ssq others` | Show or hide side quests meant for your other characters |
+| `/ssq others` | Show every character's side quests, or just this one's |
+| `/ssq as <name>` | Show another character's list (`/ssq as me` to go back) |
 | `/ssq me` | Show the name this character matches in `[for:: ...]` |
 | `/ssq reset` | Reset the window position |
 
@@ -73,7 +74,7 @@ The **–** button in the title bar minimises the window to a chilli icon with y
 
 ## Side quests for one character
 
-Add `[for:: Character Name]` to a category, and its side quests only show on that character:
+Add `[for:: Character Name]` to a heading or to one side quest, and it only shows on that character:
 
 ```markdown
 ## Sleeping Bag Quest [for:: Spicy Kaelia]
@@ -81,13 +82,17 @@ Add `[for:: Character Name]` to a category, and its side quests only show on tha
 
 ## Sleeping Bag Quest [for:: Spicy Doran, Spicy Vessa]
 - [ ] Get the pattern [zone:: Ashenvale]
+
+## Errands
+- [ ] Train First Aid [zone:: Ironforge] [for:: Spicy Doran]
 ```
 
 - Your other characters don't list them, count them or get zone reminders for them, and their goals are only ticked off by that character.
+- A side quest's own `[for:: ...]` wins over its heading's, so one step under Kaelia's heading can still be Doran's.
 - Write the character's whole name, family name included (`Spicy Kaelia`). It has to match exactly (capitals and spaces don't matter), so `Spicy Doran` never matches `Spicy Kaelia`. Type `/ssq me` in game to see the name a character goes by.
 - Name several characters with commas, or keep a copy per character as above if each should tick it off on their own (a side quest is one item, so ticking it off ticks it off everywhere).
-- It works the same for a category you type in game, like `Sleeping Bag Quest [for:: Spicy Kaelia]`. The window shows just *Sleeping Bag Quest*.
-- To see them anyway, turn on **Show other characters' quests** in `/ssq config` (or type `/ssq others`). They're listed in grey with who they're for, still with no zone reminders.
+- In game, **right-click a side quest** (or a heading) and tick who it's for, or use the person chip next to Note / Gold / Item when you add one. Your characters are listed as you log in on them. The window never shows the `[for:: ...]` itself.
+- The **person button** next to Open / All / Done picks whose list you see: this character (the default), every character, or one alt. Other characters' side quests are grey, with who they're for, and never remind you. `/ssq others` and `/ssq as Spicy Doran` do the same from chat.
 
 <details>
 <summary><b>Zone reminders</b></summary>
@@ -383,7 +388,7 @@ Then use the [Obsidian plugin](#obsidian-plugin) on your desktop. Edits made on 
 <summary><b>How todos are written in the file</b></summary>
 
 - `## Headings` are categories. Todos above the first heading go to **General**.
-- `[for:: Character Name]` in a heading (`## Sleeping Bag Quest [for:: Spicy Kaelia]`) ties that category to one or more characters: see [Side quests for one character](#side-quests-for-one-character).
+- `[for:: Character Name]` in a heading (`## Sleeping Bag Quest [for:: Spicy Kaelia]`) or on a todo line ties it to one or more characters: see [Side quests for one character](#side-quests-for-one-character).
 - `#tags` are normal tags.
 - `[zone:: ]` and `[xy:: ]` are optional locations. They're [Dataview](https://blacksmithgames.github.io/obsidian-dataview/)-style fields, so you can query them in Obsidian.
 - Tracked goals: `[item:: 14047 x150]` (an item ID and count; `[item:: 12590]` for one), `[gold:: 500]`, `[craft:: 17637 x2]` (a recipe ID and how many), `[rep:: 72 > Revered]` (a faction ID and standing), `[currency:: 1901 x2000]` and `[skill:: 197 > 300]` (a profession's skill line and level). The game shows the progress and ticks them off.

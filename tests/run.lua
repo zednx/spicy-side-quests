@@ -798,7 +798,7 @@ do
 	ns.ResetPlayerName()
 
 	-- the list, the counts, reminders and goals skip another character's side quests
-	db.settings.showOtherChars = false
+	db.settings.charView = "me"
 	local MINE, THEIRS = "Sleeping Bag [for:: Spicy Kaelia]", "Sleeping Bag [for:: Spicy Doran]"
 	local mine = ns:AddItem("Mine @Durotar", MINE)
 	local theirs = ns:AddItem("Theirs @Durotar", THEIRS)
@@ -818,7 +818,7 @@ do
 	ns:Refresh()
 
 	SlashCmdList.SPICYSIDEQUESTS("others")
-	check("slash toggles others", db.settings.showOtherChars == true)
+	check("slash toggles others", ns:CharView() == "all")
 	check("theirs shown on request", listed(theirs) and header(THEIRS).other)
 	check("mine not marked other", not header(MINE).other)
 	-- (collapse the rest so both headers fit in the window)
@@ -840,7 +840,7 @@ do
 	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
 	check("still no reminder for theirs", not due[theirs])
 	SlashCmdList.SPICYSIDEQUESTS("others")
-	check("slash toggles back", db.settings.showOtherChars == false)
+	check("slash toggles back", ns:CharView() == "me")
 	local n = #printed
 	SlashCmdList.SPICYSIDEQUESTS("me")
 	check("/ssq me names the character", printed[n + 1] and printed[n + 1]:find("Spicy Kaelia", 1, true))
@@ -855,7 +855,123 @@ do
 	check("my goal ticks off", myGold.done)
 	GetMoney = oldMoney
 
-	for _, it in ipairs({ mine, theirs, shared, gold, myGold }) do ns:DeleteItem(it.id) end
+	for _, it in ipairs({ gold, myGold }) do ns:DeleteItem(it.id) end
+
+	-- a side quest can carry its own [for:: ...], which wins over its heading's
+	local t2, _, loc2 = ns.ParseInput("Get the bag @Durotar 40, 50 [for:: Spicy Doran]")
+	check("field kept out of the place", loc2 and loc2.zone == "Durotar" and loc2.x == 40)
+	check("field kept at the end of the text", t2 == "Get the bag [for:: Spicy Doran]")
+	check("field alone isn't a side quest", ns.ParseInput("[for:: Spicy Doran]") == "")
+	check("strip", ns.StripFor("Get the bag [for:: Spicy Doran]") == "Get the bag")
+	check("with", ns.WithFor("Get the bag [for:: Spicy Doran]", { "Spicy Kaelia" }) == "Get the bag [for:: Spicy Kaelia]"
+		and ns.WithFor("Get the bag [for:: Spicy Doran]", nil) == "Get the bag")
+	db.settings.collapsed = {}
+	local hers = ns:AddItem("Step 1 [for:: Spicy Doran]", "Errands")
+	local mineInTheirs = ns:AddItem("Step 2 @Durotar [for:: Spicy Kaelia]", THEIRS)
+	check("own field hides it", not listed(hers))
+	check("own field wins over the heading", listed(mineInTheirs) and not header(THEIRS).other)
+	check("edit box puts the field last", ns.FormatInput(mineInTheirs) == "Step 2 @Durotar [for:: Spicy Kaelia]")
+	due = {}
+	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
+	check("reminder follows the side quest's own field", due[mineInTheirs] and not due[hers])
+
+	-- the window: a row shows the text without the field
+	db.settings.collapsed = {}
+	for _, c in ipairs(db.categories) do if c ~= THEIRS then db.settings.collapsed[c] = true end end
+	ns:Refresh()
+	local function itemRow(it)
+		for _, fr in ipairs(frames) do
+			if fr.label and fr.item == it and fr.shown then return fr end
+		end
+	end
+	local r2 = itemRow(mineInTheirs)
+	check("row hides the field", r2 and r2.label.text:find("Step 2", 1, true) and not r2.label.text:find("for::", 1, true))
+
+	-- right-click: assign it to characters
+	r2.scripts.OnClick(r2, "RightButton")
+	local m = ns.menu
+	check("right-click opens the menu", m and m:IsShown() and m.entries[1].text == "Edit")
+	local function entry(text)
+		for i, e in ipairs(m.entries) do
+			if (e.text or ""):sub(1, #text) == text then return m.rows[i - m.offset], e end
+		end
+	end
+	check("known characters listed", entry("Spicy Kaelia") and entry("Spicy Doran"))
+	local row, e = entry("Spicy Doran")
+	row.scripts.OnClick(row)
+	local owners = ns.ForNames(mineInTheirs.text)
+	check("ticking adds a character", owners and #owners == 2 and m:IsShown())
+	row = entry("Spicy Kaelia")
+	row.scripts.OnClick(row)
+	check("unticking removes one", ns.ForNames(mineInTheirs.text)[1] == "Spicy Doran" and #ns.ForNames(mineInTheirs.text) == 1)
+	check("and it's gone from this list", not listed(mineInTheirs))
+	m:Hide()
+
+	-- right-click a heading: the whole heading
+	ns:SetCharView("all")
+	ns:Refresh()
+	local hr = headerRow(THEIRS)
+	hr.scripts.OnClick(hr, "RightButton")
+	check("heading menu", m:IsShown() and m.entries[1].text == "Add a side quest here")
+	row = entry("Spicy Kaelia")
+	row.scripts.OnClick(row)
+	local NEW = "Sleeping Bag [for:: Spicy Doran, Spicy Kaelia]"
+	check("heading renamed", theirs.category == NEW and mineInTheirs.category == NEW)
+	local hasNew, hasOld = false, false
+	for _, c in ipairs(db.categories) do hasNew = hasNew or c == NEW; hasOld = hasOld or c == THEIRS end
+	check("category list follows", hasNew and not hasOld)
+	row = entry("Everyone")
+	row.scripts.OnClick(row)
+	check("Everyone drops the field (and joins the plain heading)", theirs.category == "Sleeping Bag")
+	m:Hide()
+	ns:SetCategoryOwners("Sleeping Bag", { "Spicy Doran" })
+	check("back to Doran's", theirs.category == "Sleeping Bag [for:: Spicy Doran]")
+
+	-- the composer's "for" chip writes the field into the input
+	local win = mainWin
+	win.catBox:SetText("Errands")
+	win.textBox:SetText("Fish @Durotar")
+	win.forChip.scripts.OnClick(win.forChip)
+	check("chip opens the menu", m:IsShown())
+	row = entry("Spicy Doran")
+	row.scripts.OnClick(row)
+	check("chip writes the field", win.textBox:GetText() == "Fish @Durotar [for:: Spicy Doran]")
+	check("chip says who", win.forChip.label.text:find("Spicy Doran", 1, true))
+	check("Adds line says who", win.preview.text:find("for Spicy Doran", 1, true) and not win.preview.text:find("for::", 1, true))
+	row = entry("Everyone")
+	row.scripts.OnClick(row)
+	check("Everyone clears it", win.textBox:GetText() == "Fish @Durotar")
+	m:Hide()
+	win.textBox:SetText("")
+
+	-- the list's character filter
+	db.settings.collapsed = {}
+	ns:SetCharView("me")
+	win.viewChar.scripts.OnClick(win.viewChar)
+	check("filter menu", m:IsShown() and m.entries[2].tick)
+	row = entry("Spicy Doran")
+	row.scripts.OnClick(row)
+	check("show Doran's list", ns:CharView() == "Spicy Doran" and listed(theirs) and listed(hers) and not listed(mine))
+	check("title says whose", win.openCount.text:find("Spicy Doran", 1, true))
+	due = {}
+	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
+	check("reminders stay this character's", not due[theirs] and not due[hers])
+	SlashCmdList.SPICYSIDEQUESTS("as me")
+	check("/ssq as me", ns:CharView() == "me" and listed(mine) and not listed(theirs))
+	SlashCmdList.SPICYSIDEQUESTS("as spicy doran")
+	check("/ssq as a name", ns:CharView() == "spicy doran" and listed(theirs))
+	SlashCmdList.SPICYSIDEQUESTS("as Spicy Kaelia")
+	check("viewing yourself is 'me'", ns:CharView() == "me")
+
+	-- characters are remembered as you log in
+	db.characters = nil
+	ns:RememberMe()
+	check("remembered", db.characters and db.characters["Spicy Kaelia"])
+	local known = ns:KnownCharacters()
+	check("this character first", known[1] == "Spicy Kaelia")
+
+	db.settings.collapsed = collapsed
+	for _, it in ipairs({ mine, theirs, shared, hers, mineInTheirs }) do ns:DeleteItem(it.id) end
 	UnitName, UnitNameUnmodified, GetUnitName = oldName, oldUnmod, oldGet
 	ns.ResetPlayerName()
 end

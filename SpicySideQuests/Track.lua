@@ -404,7 +404,7 @@ function ns:CheckGoals()
 	self.checkingGoals = true -- (SetDone -> Changed mustn't check again)
 	for _, item in ipairs(done) do
 		self:SetDone(item.id, true)
-		self.Print("Side quest complete: " .. ns.Escape(item.text))
+		self.Print("Side quest complete: " .. ns.Escape(ns.StripFor(item.text)))
 	end
 	self.checkingGoals = was
 	if #done > 0 and PlaySound and SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 then

@@ -191,6 +191,9 @@ export function trackField(track: string | undefined): string {
 
 const lc = (s: string) => s.toLowerCase();
 
+/** A heading or task's text without its "[for:: Name]" fields (they tie it to characters in game). */
+export const stripFor = (s: string) => s.replace(/\s*\[for::[^\]]*\]/gi, "").replace(/\s+/g, " ").trim();
+
 /**
  * Re-renders the document with the final item list. Unchanged item lines keep
  * their original text; deleted items are removed; new or moved items are added
@@ -226,8 +229,22 @@ export function renderMarkdown(doc: MdDoc, items: Item[]): string {
     sec.out.push(line.raw);
   }
 
-  // Place new/moved items.
+  // A heading the game renamed only by its "[for:: Name]" field (tying it to characters, or
+  // back to everyone) is retitled in place, so the old heading isn't left behind empty.
   const pending = live.filter((i) => !placed.has(i.id));
+  const used = new Set(live.map((i) => lc(i.category)));
+  for (const item of pending) {
+    if (sections.some((s) => s.headed && lc(s.category) === lc(item.category))) continue;
+    const old = sections.find(
+      (s) => s.headed && !used.has(lc(s.category)) && lc(stripFor(s.category)) === lc(stripFor(item.category)),
+    );
+    if (!old) continue;
+    const level = /^#{2,6}[ \t]+/.exec(old.out[0])?.[0] ?? "## ";
+    old.out[0] = level + cleanCategory(item.category);
+    old.category = item.category;
+  }
+
+  // Place new/moved items.
   for (const item of pending) {
     let sec =
       sections.find((s) => s.headed && lc(s.category) === lc(item.category)) ??
