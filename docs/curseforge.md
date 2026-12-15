@@ -67,6 +67,7 @@ Works entirely in-game. If you like keeping notes outside the game, **optional**
 | `/spicy` or `/ssq` | Show or hide the window (opens it if it's minimised) |
 | `/ssq add <text>` | Add a side quest |
 | `/ssq config` | Settings |
+| `/ssq others` | Show or hide side quests meant for your other characters |
 | `/ssq reset` | Reset the window position |
 
 ## Adding side quests
@@ -85,6 +86,24 @@ Loot chest @52.1, 41.3
 - `@Zone Name x, y`: a specific zone and coordinates
 
 **Click** to complete, **right-click** to edit, hover and click the **X** to delete. Click the arrow in the category box to pick a category, or type a new one (**Tab** cycles through existing ones).
+
+## Side quests for one character
+
+Put `@` and a character's name at the end of a category, and its side quests only show on that character:
+
+```markdown
+## Sleeping Bag Quest @Kaelia
+- [ ] Get the pattern [zone:: Ashenvale]
+
+## Sleeping Bag Quest @Doran @Vessa
+- [ ] Get the pattern [zone:: Ashenvale]
+```
+
+- Your other characters don't list them, count them or get zone reminders for them, and their goals are only ticked off by that character.
+- Use the character's first name. Add the realm (`@Kaelia-ArgentDawn`, no spaces) if two of your characters share a name.
+- Name several characters in one category with `@Doran @Vessa`, or keep a copy per character as above if each should tick it off on their own (a side quest is one item, so ticking it off ticks it off everywhere).
+- It works the same for a category you type in game, like `Sleeping Bag Quest @Kaelia`.
+- To see them anyway, turn on **Show other characters' quests** in `/ssq config` (or type `/ssq others`). They're listed in grey, still with no reminders.
 
 ## Zone reminders
 

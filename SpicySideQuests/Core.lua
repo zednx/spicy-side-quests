@@ -1,7 +1,7 @@
 -- Spicy Side Quests: data model, persistence and slash commands.
 -- Works fully standalone; the companion app only feeds Inbox.lua.
 local ADDON, ns = ...
-ns.VERSION = "0.5.0"
+ns.VERSION = "0.6.0"
 ns.DEFAULT_CATEGORY = "General"
 ns.TOMBSTONE_DAYS = 30
 
@@ -25,6 +25,7 @@ ns.DEFAULT_SETTINGS = {
 	theme = "spicy",     -- "spicy" | "classic" | "modern"
 	lastCategory = "General",
 	collapsed = {},      -- [category] = true
+	showOtherChars = false, -- also list categories tied to other characters ("## Heading @Name")
 }
 
 local function copyDefaults(dst, src)
@@ -251,6 +252,72 @@ function ns:PurgeTombstones()
 end
 
 ---------------------------------------------------------------------------
+-- Characters: "## Sleeping Bag Quest @Alt" ties a category to characters
+---------------------------------------------------------------------------
+-- The characters a category is for (lowercase), or nil when it's for everyone.
+-- A "@Name" or "@Name-Realm" word anywhere in the name counts; several are allowed.
+function ns.CategoryOwners(cat)
+	if type(cat) ~= "string" then return nil end
+	local owners
+	for tok in (" " .. cat):gmatch("%s@([^%s@]+)") do
+		tok = tok:gsub("[,;]+$", "")
+		if tok:find("%a") or tok:find("[\128-\255]") then -- "@ 500" or "@1" isn't a name
+			owners = owners or {}
+			owners[#owners + 1] = tok:lower()
+		end
+	end
+	return owners
+end
+
+-- This character, as { name = "first name", full = "name-realm" } (lowercase), or nil if unknown yet.
+local me
+function ns.PlayerKeys()
+	if me then return me end
+	local ok, name = pcall(function() return UnitName and UnitName("player") end)
+	if not ok or type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
+	name = (name:match("^[^%s%-]+") or name):lower() -- the first name (characters have a family name)
+	local realm
+	pcall(function()
+		realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName())
+	end)
+	realm = type(realm) == "string" and realm:gsub("[%s%-']", ""):lower() or ""
+	me = { name = name, full = realm ~= "" and (name .. "-" .. realm) or nil }
+	return me
+end
+function ns.ResetPlayerKeys() me = nil end -- (tests)
+
+local function normRealm(tok)
+	local n, r = tok:match("^([^%-]+)%-(.+)$")
+	if n then return n .. "-" .. r:gsub("[%-']", "") end
+	return tok
+end
+
+-- True when a category is for this character (or for everyone).
+function ns:IsMyCategory(cat)
+	local owners = self.CategoryOwners(cat)
+	if not owners then return true end
+	local keys = self.PlayerKeys()
+	if not keys then return true end -- don't hide anything until we know who's playing
+	for _, tok in ipairs(owners) do
+		if tok:find("-", 1, true) then
+			if keys.full and normRealm(tok) == keys.full then return true end
+		elseif tok == keys.name then
+			return true
+		end
+	end
+	return false
+end
+
+function ns:IsMine(item)
+	return self:IsMyCategory(item.category)
+end
+
+-- Shown in the list: this character's, or everyone's with "Show other characters' quests" on.
+function ns:IsShownHere(item)
+	return self.db.settings.showOtherChars or self:IsMine(item)
+end
+
+---------------------------------------------------------------------------
 -- Filtering / view model
 ---------------------------------------------------------------------------
 local function matches(item, terms)
@@ -281,7 +348,7 @@ function ns:BuildRows(filter, view)
 	local byCat = {}
 	for _, id in ipairs(self.db.order) do
 		local item = self.db.items[id]
-		if item and not item.deleted and matches(item, terms) then
+		if item and not item.deleted and matches(item, terms) and self:IsShownHere(item) then
 			local list = byCat[item.category]
 			if not list then
 				list = { open = 0, total = 0 }
@@ -299,7 +366,7 @@ function ns:BuildRows(filter, view)
 	for _, cat in ipairs(self.db.categories) do
 		local list = byCat[cat]
 		if list and (view ~= "done" or #list > 0) then
-			rows[#rows + 1] = { header = cat, open = list.open, total = list.total }
+			rows[#rows + 1] = { header = cat, open = list.open, total = list.total, other = not self:IsMyCategory(cat) or nil }
 			if not self.db.settings.collapsed[cat] then
 				-- open items first, completed at the bottom
 				for _, item in ipairs(list) do
@@ -317,7 +384,7 @@ end
 ---------------------------------------------------------------------------
 -- Inbox merge (companion app → game). Last write wins per item.
 ---------------------------------------------------------------------------
-local MAX_TEXT, MAX_CATEGORY = 500, 60
+local MAX_TEXT, MAX_CATEGORY = 500, 120 -- (room for "@Name" tags in a category)
 
 local function validId(id)
 	return type(id) == "string" and #id >= 1 and #id <= 64 and not id:find("[^%w%-]")
@@ -441,6 +508,7 @@ local HELP = {
 	"/spicy or /ssq - show/hide the window",
 	"/ssq add <text> [#tag] [@here | @Zone x, y] - add a side quest to your last category",
 	"/ssq config - settings",
+	"/ssq others - show/hide side quests for your other characters (## Heading @Name)",
 	"/ssq reset - reset window position",
 }
 
@@ -457,6 +525,12 @@ SlashCmdList.SPICYSIDEQUESTS = function(msg)
 		if item then
 			ns.Print("New side quest in " .. ns.Escape(item.category) .. ": " .. ns.Escape(item.text))
 		end
+	elseif cmd == "others" or cmd == "alts" then
+		local s = ns.db.settings
+		s.showOtherChars = not s.showOtherChars
+		ns.Print(s.showOtherChars and "Showing side quests for your other characters too."
+			or "Hiding side quests for your other characters.")
+		if ns.ApplySettings then ns:ApplySettings() elseif ns.Refresh then ns:Refresh() end
 	elseif cmd == "config" or cmd == "settings" or cmd == "options" then
 		ns:ToggleSettings()
 	elseif cmd == "reset" then

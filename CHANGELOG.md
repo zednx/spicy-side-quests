@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0
+
+### Addon
+- New: **side quests for one character**. Add `@` and a character's name to a category, like `## Sleeping Bag Quest @Kaelia` in your markdown file (or `Sleeping Bag Quest @Kaelia` in game), and only that character lists it, counts it, gets its zone reminders and ticks off its goals. Name several with `@Doran @Vessa`, or add the realm with `@Kaelia-ArgentDawn`. Categories without a name still show on every character. Thanks for the idea!
+- **Show other characters' quests** in `/ssq config` (or `/ssq others`) lists them anyway, in grey, still without reminders.
+- Category names can now be up to 120 characters (was 60), so there's room for a few names.
+
 ## Obsidian plugin 0.2.2
 
 - Code tidy-up for the community plugin review (no casts to TFile), and the release no longer carries an extra checksums file.

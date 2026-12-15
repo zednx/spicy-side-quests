@@ -25,7 +25,7 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-$script:VERSION = '0.5.0'
+$script:VERSION = '0.6.0'
 $script:ADDON = 'SpicySideQuests'
 $script:DEFAULT_CATEGORY = 'General'
 $script:Inv = [Globalization.CultureInfo]::InvariantCulture

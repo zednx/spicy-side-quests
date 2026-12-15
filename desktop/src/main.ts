@@ -17,7 +17,7 @@ import { cleanTrack, dict, STANDINGS, terminalSafe } from "../../companion/src/t
 import { addTodo, deleteLine, editText, parseInput, sections, StaleLine, toggleDone, type Row } from "./edit.ts";
 import { envInfo, pathOps, tauriFs, type EnvInfo } from "./tauri-fs.ts";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 // --- tiny DOM helper (text only, never HTML) -------------------------------------------
 type Attrs = Record<string, string | boolean | ((e: Event) => void)>;

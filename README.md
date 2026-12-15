@@ -44,6 +44,7 @@ Install from [CurseForge](https://www.curseforge.com/wow/addons/spicy-side-quest
 | `/spicy` or `/ssq` | Show or hide the window (opens it if it's minimised) |
 | `/ssq add <text>` | Add a side quest |
 | `/ssq config` | Settings |
+| `/ssq others` | Show or hide side quests meant for your other characters |
 | `/ssq reset` | Reset the window position |
 
 ## Adding side quests
@@ -68,6 +69,24 @@ Loot chest @52.1, 41.3
 **Click** to complete, **right-click** to edit, hover and click the **X** to delete. Click the arrow in the category box to pick a category, or type a new one (**Tab** cycles through existing ones).
 
 The **–** button in the title bar minimises the window to a chilli icon with your open count (or, with **When minimised: Overlay** in `/ssq config`, to a see-through list). Click it (or type `/ssq`) to open it again, or drag it to move it.
+
+## Side quests for one character
+
+Put `@` and a character's name at the end of a category, and its side quests only show on that character:
+
+```markdown
+## Sleeping Bag Quest @Kaelia
+- [ ] Get the pattern [zone:: Ashenvale]
+
+## Sleeping Bag Quest @Doran @Vessa
+- [ ] Get the pattern [zone:: Ashenvale]
+```
+
+- Your other characters don't list them, count them or get zone reminders for them, and their goals are only ticked off by that character.
+- Use the character's first name. Add the realm (`@Kaelia-ArgentDawn`, no spaces) if two of your characters share a name.
+- Name several characters in one category with `@Doran @Vessa`, or keep a copy per character as above if each should tick it off on their own (a side quest is one item, so ticking it off ticks it off everywhere).
+- It works the same for a category you type in game, like `Sleeping Bag Quest @Kaelia`.
+- To see them anyway, turn on **Show other characters' quests** in `/ssq config` (or type `/ssq others`). They're listed in grey, still with no reminders.
 
 <details>
 <summary><b>Zone reminders</b></summary>
@@ -363,6 +382,7 @@ Then use the [Obsidian plugin](#obsidian-plugin) on your desktop. Edits made on 
 <summary><b>How todos are written in the file</b></summary>
 
 - `## Headings` are categories. Todos above the first heading go to **General**.
+- `@Name` in a heading (`## Sleeping Bag Quest @Kaelia`) ties that category to one or more characters: see [Side quests for one character](#side-quests-for-one-character).
 - `#tags` are normal tags.
 - `[zone:: ]` and `[xy:: ]` are optional locations. They're [Dataview](https://blacksmithgames.github.io/obsidian-dataview/)-style fields, so you can query them in Obsidian.
 - Tracked goals: `[item:: 14047 x150]` (an item ID and count; `[item:: 12590]` for one), `[gold:: 500]`, `[craft:: 17637 x2]` (a recipe ID and how many), `[rep:: 72 > Revered]` (a faction ID and standing), `[currency:: 1901 x2000]` and `[skill:: 197 > 300]` (a profession's skill line and level). The game shows the progress and ticks them off.

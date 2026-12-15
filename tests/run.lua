@@ -316,7 +316,7 @@ check("tags filtered to strings", o1 and #o1.tags == 2 and o1.tags[1] == "a" and
 check("bad category falls back", o1 and o1.category == "General")
 check("bad zone/coords dropped", o1 and o1.zone == nil and o1.x == nil and o1.y == nil and o1.mapID == nil)
 check("done must be true", o1 and o1.done == false)
-check("long text capped", o2 and #o2.text == 500 and #o2.category == 60)
+check("long text capped", o2 and #o2.text == 500 and #o2.category == 120)
 check("bad id rejected", db.items["../evil"] == nil)
 
 -- A skin resizing the window while it's being built must not error (UI.lua:244 'list' nil)
@@ -756,6 +756,74 @@ do
 	ns:CheckGoals()
 	check("ticked off at 200", goal.done)
 	ns:DeleteItem(goal.id)
+end
+
+-- Per-character categories: "## Sleeping Bag Quest @Alt" is only for that character
+do
+	local oldName, oldRealm = UnitName, GetRealmName
+	local owners = ns.CategoryOwners("Sleeping Bag Quest @Kaelia @Doran-Some Realm")
+	check("owners parsed", owners and #owners == 2 and owners[1] == "kaelia" and owners[2] == "doran-some")
+	check("no owners", ns.CategoryOwners("Sleeping Bag Quest") == nil)
+	check("@ with no name isn't an owner", ns.CategoryOwners("Gold @ 500") == nil and ns.CategoryOwners("Kill #1 @2") == nil)
+	check("comma list", #ns.CategoryOwners("Bags @Alt1, @Alt2") == 2 and ns.CategoryOwners("Bags @Alt1, @Alt2")[1] == "alt1")
+
+	-- until the game says who's playing, nothing is hidden
+	UnitName = nil
+	ns.ResetPlayerKeys()
+	check("unknown player sees everything", ns:IsMyCategory("Bags @Someone"))
+
+	UnitName = function() return "Kaelia", nil end
+	GetRealmName = function() return "Argent Dawn" end
+	ns.ResetPlayerKeys()
+	check("first name matches", ns:IsMyCategory("Bags @kaelia"))
+	check("name-realm matches", ns:IsMyCategory("Bags @Kaelia-ArgentDawn") and ns:IsMyCategory("Bags @Kaelia-Argent-Dawn"))
+	check("wrong realm doesn't", not ns:IsMyCategory("Bags @Kaelia-Stormrage"))
+	check("one of several", ns:IsMyCategory("Bags @Alt1 @Kaelia"))
+	check("someone else's", not ns:IsMyCategory("Bags @Alt1"))
+	check("untagged is everyone's", ns:IsMyCategory("Bags"))
+
+	-- the list, the counts, reminders and goals skip another character's side quests
+	db.settings.showOtherChars = false
+	local mine = ns:AddItem("Mine @Durotar", "Sleeping Bag @Kaelia")
+	local theirs = ns:AddItem("Theirs @Durotar", "Sleeping Bag @Alt1")
+	local shared = ns:AddItem("Shared @Durotar", "Errands")
+	local function listed(it)
+		for _, r in ipairs(ns:BuildRows("", "all")) do if r.item == it then return true end end
+	end
+	local function header(cat)
+		for _, r in ipairs(ns:BuildRows("", "all")) do if r.header == cat then return r end end
+	end
+	check("mine listed", listed(mine) and listed(shared))
+	check("theirs hidden", not listed(theirs) and not header("Sleeping Bag @Alt1"))
+	local due = {}
+	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
+	check("reminder for mine", due[mine] and due[shared])
+	check("no reminder for theirs", not due[theirs])
+	ns:Refresh()
+
+	SlashCmdList.SPICYSIDEQUESTS("others")
+	check("slash toggles others", db.settings.showOtherChars == true)
+	check("theirs shown on request", listed(theirs) and header("Sleeping Bag @Alt1").other)
+	check("mine not marked other", not header("Sleeping Bag @Kaelia").other)
+	ns:Refresh()
+	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
+	check("still no reminder for theirs", not due[theirs])
+	SlashCmdList.SPICYSIDEQUESTS("others")
+	check("slash toggles back", db.settings.showOtherChars == false)
+
+	-- another character's gold goal isn't ticked off by this character's gold
+	local oldMoney = GetMoney
+	GetMoney = function() return 1000 * 10000 end
+	local gold = ns:AddItem("Their mount", "Saving @Alt1", "gold 500")
+	local myGold = ns:AddItem("My mount", "Saving @Kaelia", "gold 500")
+	ns:CheckGoals()
+	check("their goal stays open", not gold.done)
+	check("my goal ticks off", myGold.done)
+	GetMoney = oldMoney
+
+	for _, it in ipairs({ mine, theirs, shared, gold, myGold }) do ns:DeleteItem(it.id) end
+	UnitName, GetRealmName = oldName, oldRealm
+	ns.ResetPlayerKeys()
 end
 
 print = _G.print

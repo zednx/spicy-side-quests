@@ -162,7 +162,7 @@ end
 
 local function create()
 	panel = CreateFrame("Frame", "SpicySideQuestsSettings", UIParent, "BackdropTemplate")
-	panel:SetSize(250, 504)
+	panel:SetSize(250, 528)
 	panel:SetPoint("CENTER")
 	panel:SetFrameStrata("DIALOG")
 	ns.StylePanel(panel, function() return 0.95 end)
@@ -273,6 +273,9 @@ local function create()
 	add(makeCheck(panel, "Zone reminders in chat",
 		function() return S().zoneReminders end,
 		function(v) S().zoneReminders = v end), 0)
+	add(makeCheck(panel, "Show other characters' quests",
+		function() return S().showOtherChars end,
+		function(v) S().showOtherChars = v end), 0)
 
 	ns.soundDropdown = makeDropdown(panel, "Reminder sound",
 		function() return ns:SoundChoices() end,

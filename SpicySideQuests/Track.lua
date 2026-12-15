@@ -388,7 +388,8 @@ function ns:CheckGoals()
 	local done = {}
 	for _, id in ipairs(self.db.order) do
 		local item = self.db.items[id]
-		if item and not item.deleted and not item.done and item.track then
+		-- another character's goal is theirs: this one's bags, gold or rep don't count
+		if item and not item.deleted and not item.done and item.track and self:IsMine(item) then
 			local goal = self:Goal(item)
 			if goal then
 				if not goal.done then

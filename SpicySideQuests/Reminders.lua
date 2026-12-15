@@ -87,7 +87,7 @@ function ns:DueReminders()
 	local t, due = clock(), {}
 	for _, id in ipairs(self.db.order) do
 		local item = self.db.items[id]
-		if item and not item.done and not item.deleted and item.zone then
+		if item and not item.done and not item.deleted and item.zone and self:IsMine(item) then
 			local here = names[item.zone:lower()] or (mapID and item.mapID == mapID)
 			local recent = lastAnnounced[id] and t - lastAnnounced[id] < self.REMINDER_COOLDOWN
 			if here and not recent then due[#due + 1] = item end

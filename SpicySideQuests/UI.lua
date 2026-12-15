@@ -59,7 +59,7 @@ local function openItems()
 	local out, byCat = {}, {}
 	for _, id in ipairs(ns.db.order) do
 		local item = ns.db.items[id]
-		if item and not item.deleted and not item.done then
+		if item and not item.deleted and not item.done and ns:IsShownHere(item) then
 			byCat[item.category] = byCat[item.category] or {}
 			table.insert(byCat[item.category], item)
 		end
@@ -73,7 +73,7 @@ end
 local function countOpen()
 	local open = 0
 	for _, item in pairs(ns.db.items) do
-		if not item.deleted and not item.done then open = open + 1 end
+		if not item.deleted and not item.done and ns:IsShownHere(item) then open = open + 1 end
 	end
 	return open
 end
@@ -326,7 +326,9 @@ local function layoutRow(row, data, rowH, width)
 		row.label:SetPoint("LEFT", row.arrow, "RIGHT", 4, 0)
 		row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
 		local name = escape(data.header)
-		row.label:SetText(t.upper and name:upper() or name)
+		if t.upper then name = name:upper() end
+		if data.other then name = "|cff8c8c8c" .. name .. "|r" end -- another character's (shown on request)
+		row.label:SetText(name)
 		row.count:SetText(t.count .. data.open .. "/" .. data.total .. "|r")
 		row.count:Show()
 		return rowH

@@ -2,7 +2,7 @@
 -- opens one screen, and writes everything drawn to a JSON scene for tools/preview/render.js.
 --   lua5.1 tools/preview/scene.lua <screen> <out.json> [tall] [clicks]
 -- Screens: main, typing (the input with text in it), categories (the category list open),
--- chilli and overlay (minimised), settings. Add ":classic" or ":modern" for another theme
+-- chilli and overlay (minimised), settings, alts (per-character categories). Add ":classic" or ":modern" for another theme
 -- (e.g. main:classic). clicks: object ids to click after the screen opens ("12,340").
 local screen, out, tall, clicks = arg[1] or "main", arg[2] or "scene.json", arg[3] == "tall", arg[4] or ""
 
@@ -176,6 +176,15 @@ add("Herbalism to 300", "Professions", { done = true, track = "skill 182 300" })
 add("Farm Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Plaguelands", track = "item 14047 150" })
 add("Stormwind to Revered", "Reputation", { track = "rep 72 7" })
 add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
+if name == "alts" then
+	-- categories tied to characters: the fake player is "Tester", so "@MyAlt" is greyed out (shown on request)
+	SpicySideQuestsDB.settings.showOtherChars = true
+	SpicySideQuestsDB.settings.collapsed = { ["Gold & Gear"] = true, Professions = true }
+	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest @Tester")
+	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest @MyAlt")
+	add("Get the sleeping bag pattern", "Sleeping Bag Quest @Tester", { zone = "Ashenvale" })
+	add("Get the sleeping bag pattern", "Sleeping Bag Quest @MyAlt", { zone = "Ashenvale" })
+end
 
 for _, f in ipairs(ALLFRAMES) do
 	if f.__events and f.__events.ADDON_LOADED and f.__scripts.OnEvent then f.__scripts.OnEvent(f, "ADDON_LOADED", "SpicySideQuests") end
@@ -210,7 +219,7 @@ elseif name == "settings" then
 	panel:Show() -- (the fake's SetShown doesn't run OnShow)
 	panel:ClearAllPoints()
 	panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 790, -120)
-elseif name ~= "main" and name ~= "chilli" and name ~= "overlay" then
+elseif name ~= "main" and name ~= "chilli" and name ~= "overlay" and name ~= "alts" then
 	error("unknown screen: " .. tostring(screen))
 end
 for _ = 1, 3 do fake.runTimers() end
