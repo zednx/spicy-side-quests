@@ -1,5 +1,10 @@
 # Changelog
 
+## Obsidian plugin 0.2.3
+
+- Keeps `[for:: Character Name]` on side quests and headings, for the addon's new side quests for one character (addon v0.6.0).
+- A heading that only gained or lost its `[for:: ...]` in game is renamed in place in your note, rather than left behind empty.
+
 ## v0.6.0
 
 ### Addon
