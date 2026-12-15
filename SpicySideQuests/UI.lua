@@ -325,9 +325,12 @@ local function layoutRow(row, data, rowH, width)
 		row.label:SetWidth(0)
 		row.label:SetPoint("LEFT", row.arrow, "RIGHT", 4, 0)
 		row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
-		local name = escape(data.header)
+		local name = escape(ns.CategoryLabel(data.header)) -- (without its "[for:: ...]")
 		if t.upper then name = name:upper() end
-		if data.other then name = "|cff8c8c8c" .. name .. "|r" end -- another character's (shown on request)
+		if data.other then -- another character's (shown on request): grey, with who it's for
+			local who = escape(table.concat(ns.CategoryOwners(data.header) or {}, ", "))
+			name = "|cff8c8c8c" .. name .. " (" .. who .. ")|r"
+		end
 		row.label:SetText(name)
 		row.count:SetText(t.count .. data.open .. "/" .. data.total .. "|r")
 		row.count:Show()

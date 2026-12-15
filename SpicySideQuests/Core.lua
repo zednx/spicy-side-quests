@@ -25,7 +25,7 @@ ns.DEFAULT_SETTINGS = {
 	theme = "spicy",     -- "spicy" | "classic" | "modern"
 	lastCategory = "General",
 	collapsed = {},      -- [category] = true
-	showOtherChars = false, -- also list categories tied to other characters ("## Heading @Name")
+	showOtherChars = false, -- also list categories for other characters ("## Heading [for:: Name]")
 }
 
 local function copyDefaults(dst, src)
@@ -252,58 +252,80 @@ function ns:PurgeTombstones()
 end
 
 ---------------------------------------------------------------------------
--- Characters: "## Sleeping Bag Quest @Alt" ties a category to characters
+-- Characters: "## Sleeping Bag Quest [for:: Spicy Pretzel]" ties a category to characters
 ---------------------------------------------------------------------------
--- The characters a category is for (lowercase), or nil when it's for everyone.
--- A "@Name" or "@Name-Realm" word anywhere in the name counts; several are allowed.
+-- WoW Forever names are a given name and a family name ("Spicy Pretzel"), unique per region.
+-- They're compared whole, ignoring case and spaces, so "Spicy Pretzel" never matches "Spicy Gavel".
+local FOR_FIELD = "%[[Ff][Oo][Rr]::([^%]]*)%]"
+
+local function nameKey(s)
+	return (s:gsub("%s+", ""):lower())
+end
+
+-- The characters a category is for (as written, trimmed), or nil when it's for everyone.
+-- "[for:: A, B]" anywhere in the name; several fields add up.
 function ns.CategoryOwners(cat)
 	if type(cat) ~= "string" then return nil end
 	local owners
-	for tok in (" " .. cat):gmatch("%s@([^%s@]+)") do
-		tok = tok:gsub("[,;]+$", "")
-		if tok:find("%a") or tok:find("[\128-\255]") then -- "@ 500" or "@1" isn't a name
-			owners = owners or {}
-			owners[#owners + 1] = tok:lower()
+	for list in cat:gmatch(FOR_FIELD) do
+		for name in list:gmatch("[^,;]+") do
+			name = trim(name)
+			if name ~= "" then
+				owners = owners or {}
+				owners[#owners + 1] = name
+			end
 		end
 	end
 	return owners
 end
 
--- This character, as { name = "first name", full = "name-realm" } (lowercase), or nil if unknown yet.
-local me
-function ns.PlayerKeys()
-	if me then return me end
-	local ok, name = pcall(function() return UnitName and UnitName("player") end)
-	if not ok or type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
-	name = (name:match("^[^%s%-]+") or name):lower() -- the first name (characters have a family name)
-	local realm
-	pcall(function()
-		realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName())
-	end)
-	realm = type(realm) == "string" and realm:gsub("[%s%-']", ""):lower() or ""
-	me = { name = name, full = realm ~= "" and (name .. "-" .. realm) or nil }
-	return me
+-- The category's name without its "[for:: ...]" field, for headers.
+function ns.CategoryLabel(cat)
+	local label = trim((tostring(cat):gsub(FOR_FIELD, " "):gsub("%s+", " ")))
+	return label ~= "" and label or tostring(cat)
 end
-function ns.ResetPlayerKeys() me = nil end -- (tests)
 
-local function normRealm(tok)
-	local n, r = tok:match("^([^%-]+)%-(.+)$")
-	if n then return n .. "-" .. r:gsub("[%-']", "") end
-	return tok
+-- This character's full name ("Spicy Pretzel"), or just the given name if the family name
+-- can't be read, or nil if the game hasn't said yet.
+local myName
+function ns.PlayerFullName()
+	if myName then return myName end
+	local function usable(v) return type(v) == "string" and v ~= "" and v ~= UNKNOWNOBJECT end
+	local given, family
+	pcall(function()
+		if UnitNameUnmodified then given, family = UnitNameUnmodified("player") end
+	end)
+	if not usable(given) then
+		pcall(function() given = UnitName and UnitName("player") end)
+	end
+	if not usable(given) then return nil end
+	if usable(family) and not given:find(" ", 1, true) then
+		myName = given .. " " .. family
+	else
+		-- (some clients put the family name in the full unit name instead)
+		local full
+		pcall(function() full = GetUnitName and GetUnitName("player", false) end)
+		if usable(full) and full:find(" ", 1, true) and full:sub(1, #given) == given then
+			myName = full
+		else
+			myName = given
+		end
+	end
+	return myName
 end
+function ns.ResetPlayerName() myName = nil end -- (tests)
 
 -- True when a category is for this character (or for everyone).
 function ns:IsMyCategory(cat)
 	local owners = self.CategoryOwners(cat)
 	if not owners then return true end
-	local keys = self.PlayerKeys()
-	if not keys then return true end -- don't hide anything until we know who's playing
-	for _, tok in ipairs(owners) do
-		if tok:find("-", 1, true) then
-			if keys.full and normRealm(tok) == keys.full then return true end
-		elseif tok == keys.name then
-			return true
-		end
+	local me = self.PlayerFullName()
+	if not me then return true end -- don't hide anything until we know who's playing
+	local whole = me:find(" ", 1, true)
+	me = nameKey(me)
+	for _, name in ipairs(owners) do
+		-- without our family name, match on the given name only: better shown twice than hidden
+		if nameKey(whole and name or (name:match("^%S+") or name)) == me then return true end
 	end
 	return false
 end
@@ -384,7 +406,7 @@ end
 ---------------------------------------------------------------------------
 -- Inbox merge (companion app → game). Last write wins per item.
 ---------------------------------------------------------------------------
-local MAX_TEXT, MAX_CATEGORY = 500, 120 -- (room for "@Name" tags in a category)
+local MAX_TEXT, MAX_CATEGORY = 500, 120 -- (room for a "[for:: ...]" list in a category)
 
 local function validId(id)
 	return type(id) == "string" and #id >= 1 and #id <= 64 and not id:find("[^%w%-]")
@@ -508,7 +530,8 @@ local HELP = {
 	"/spicy or /ssq - show/hide the window",
 	"/ssq add <text> [#tag] [@here | @Zone x, y] - add a side quest to your last category",
 	"/ssq config - settings",
-	"/ssq others - show/hide side quests for your other characters (## Heading @Name)",
+	"/ssq others - show/hide side quests for your other characters (## Heading [for:: Name])",
+	"/ssq me - the name this character matches in [for:: ...]",
 	"/ssq reset - reset window position",
 }
 
@@ -531,6 +554,10 @@ SlashCmdList.SPICYSIDEQUESTS = function(msg)
 		ns.Print(s.showOtherChars and "Showing side quests for your other characters too."
 			or "Hiding side quests for your other characters.")
 		if ns.ApplySettings then ns:ApplySettings() elseif ns.Refresh then ns:Refresh() end
+	elseif cmd == "me" then
+		local name = ns.PlayerFullName()
+		ns.Print(name and ("This character is |cffffd100" .. ns.Escape(name) .. "|r: write [for:: " .. ns.Escape(name) .. "] in a category to keep it to this character.")
+			or "Your character's name isn't known yet; try again in a moment.")
 	elseif cmd == "config" or cmd == "settings" or cmd == "options" then
 		ns:ToggleSettings()
 	elseif cmd == "reset" then

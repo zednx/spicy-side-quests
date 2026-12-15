@@ -116,20 +116,20 @@ test("render adds new items to their section and creates new sections", () => {
   );
 });
 
-test("a character tag in a heading stays part of the category (the addon reads it)", () => {
-  const src = "## Sleeping Bag Quest @Alt1\n- [ ] Step one ^s1\n\n## Sleeping Bag Quest @Alt2\n- [ ] Step one ^s2\n";
+test("a [for:: ] field in a heading stays part of the category (the addon reads it)", () => {
+  const src = "## Sleeping Bag Quest [for:: Spicy One]\n- [ ] Step one ^s1\n\n## Sleeping Bag Quest [for:: Spicy Two]\n- [ ] Step one ^s2\n";
   const doc = parseMarkdown(src);
   const md = mdItems(doc);
-  assert.deepEqual(md.map((i) => i.category), ["Sleeping Bag Quest @Alt1", "Sleeping Bag Quest @Alt2"]);
+  assert.deepEqual(md.map((i) => i.category), ["Sleeping Bag Quest [for:: Spicy One]", "Sleeping Bag Quest [for:: Spicy Two]"]);
   assert.equal(md[0].text, "Step one");
   const items = [
-    item({ id: "s1", text: "Step one", category: "Sleeping Bag Quest @Alt1", done: true }),
-    item({ id: "s2", text: "Step one", category: "Sleeping Bag Quest @Alt2" }),
-    item({ id: "s3", text: "Step two", category: "Sleeping Bag Quest @Alt3" }),
+    item({ id: "s1", text: "Step one", category: "Sleeping Bag Quest [for:: Spicy One]", done: true }),
+    item({ id: "s2", text: "Step one", category: "Sleeping Bag Quest [for:: Spicy Two]" }),
+    item({ id: "s3", text: "Step two", category: "Sleeping Bag Quest [for:: Spicy Three, Spicy Four]" }),
   ];
   assert.equal(
     renderMarkdown(doc, items),
-    "## Sleeping Bag Quest @Alt1\n- [x] Step one ^s1\n\n## Sleeping Bag Quest @Alt2\n- [ ] Step one ^s2\n\n## Sleeping Bag Quest @Alt3\n- [ ] Step two ^s3\n",
+    "## Sleeping Bag Quest [for:: Spicy One]\n- [x] Step one ^s1\n\n## Sleeping Bag Quest [for:: Spicy Two]\n- [ ] Step one ^s2\n\n## Sleeping Bag Quest [for:: Spicy Three, Spicy Four]\n- [ ] Step two ^s3\n",
   );
 });
 

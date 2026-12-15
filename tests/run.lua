@@ -758,34 +758,50 @@ do
 	ns:DeleteItem(goal.id)
 end
 
--- Per-character categories: "## Sleeping Bag Quest @Alt" is only for that character
+-- Per-character categories: "## Sleeping Bag Quest [for:: Spicy Kaelia]" is only for that character
 do
-	local oldName, oldRealm = UnitName, GetRealmName
-	local owners = ns.CategoryOwners("Sleeping Bag Quest @Kaelia @Doran-Some Realm")
-	check("owners parsed", owners and #owners == 2 and owners[1] == "kaelia" and owners[2] == "doran-some")
-	check("no owners", ns.CategoryOwners("Sleeping Bag Quest") == nil)
-	check("@ with no name isn't an owner", ns.CategoryOwners("Gold @ 500") == nil and ns.CategoryOwners("Kill #1 @2") == nil)
-	check("comma list", #ns.CategoryOwners("Bags @Alt1, @Alt2") == 2 and ns.CategoryOwners("Bags @Alt1, @Alt2")[1] == "alt1")
+	local oldName, oldUnmod, oldGet = UnitName, UnitNameUnmodified, GetUnitName
+	local owners = ns.CategoryOwners("Sleeping Bag Quest [for:: Spicy Kaelia, Spicy Doran]")
+	check("owners parsed", owners and #owners == 2 and owners[1] == "Spicy Kaelia" and owners[2] == "Spicy Doran")
+	check("no owners", ns.CategoryOwners("Sleeping Bag Quest") == nil and ns.CategoryOwners("Gold @ 500") == nil)
+	check("empty field", ns.CategoryOwners("Bags [for:: ]") == nil)
+	check("field is case-insensitive", #ns.CategoryOwners("Bags [For:: Spicy Kaelia]") == 1)
+	check("label drops the field", ns.CategoryLabel("Sleeping Bag Quest [for:: Spicy Kaelia]") == "Sleeping Bag Quest")
+	check("label of a plain category", ns.CategoryLabel("Errands") == "Errands")
 
 	-- until the game says who's playing, nothing is hidden
-	UnitName = nil
-	ns.ResetPlayerKeys()
-	check("unknown player sees everything", ns:IsMyCategory("Bags @Someone"))
+	UnitName, UnitNameUnmodified, GetUnitName = nil, nil, nil
+	ns.ResetPlayerName()
+	check("unknown player sees everything", ns:IsMyCategory("Bags [for:: Someone Else]"))
 
-	UnitName = function() return "Kaelia", nil end
-	GetRealmName = function() return "Argent Dawn" end
-	ns.ResetPlayerKeys()
-	check("first name matches", ns:IsMyCategory("Bags @kaelia"))
-	check("name-realm matches", ns:IsMyCategory("Bags @Kaelia-ArgentDawn") and ns:IsMyCategory("Bags @Kaelia-Argent-Dawn"))
-	check("wrong realm doesn't", not ns:IsMyCategory("Bags @Kaelia-Stormrage"))
-	check("one of several", ns:IsMyCategory("Bags @Alt1 @Kaelia"))
-	check("someone else's", not ns:IsMyCategory("Bags @Alt1"))
-	check("untagged is everyone's", ns:IsMyCategory("Bags"))
+	-- WoW Forever: a given name and a family name
+	UnitNameUnmodified = function() return "Spicy", "Kaelia" end
+	UnitName = function() return "Spicy" end
+	ns.ResetPlayerName()
+	check("full name read", ns.PlayerFullName() == "Spicy Kaelia")
+	check("full name matches", ns:IsMyCategory("Bags [for:: Spicy Kaelia]") and ns:IsMyCategory("Bags [for:: spicy kaelia]"))
+	check("same given name, other family name doesn't", not ns:IsMyCategory("Bags [for:: Spicy Doran]"))
+	check("given name alone doesn't", not ns:IsMyCategory("Bags [for:: Spicy]"))
+	check("one of several", ns:IsMyCategory("Bags [for:: Spicy Doran, Spicy Kaelia]"))
+	check("untagged is everyone's", ns:IsMyCategory("Bags") and ns:IsMyCategory("Bags @Spicy"))
+
+	-- a client that can't read the family name falls back to the given name (shown, not hidden)
+	UnitNameUnmodified = nil
+	ns.ResetPlayerName()
+	check("given name only", ns.PlayerFullName() == "Spicy" and ns:IsMyCategory("Bags [for:: Spicy Doran]"))
+	check("other given name still hidden", not ns:IsMyCategory("Bags [for:: Salty Doran]"))
+	-- ...or reads it from the full unit name
+	GetUnitName = function() return "Spicy Kaelia" end
+	ns.ResetPlayerName()
+	check("full name from GetUnitName", ns.PlayerFullName() == "Spicy Kaelia")
+	UnitNameUnmodified, GetUnitName = function() return "Spicy", "Kaelia" end, oldGet
+	ns.ResetPlayerName()
 
 	-- the list, the counts, reminders and goals skip another character's side quests
 	db.settings.showOtherChars = false
-	local mine = ns:AddItem("Mine @Durotar", "Sleeping Bag @Kaelia")
-	local theirs = ns:AddItem("Theirs @Durotar", "Sleeping Bag @Alt1")
+	local MINE, THEIRS = "Sleeping Bag [for:: Spicy Kaelia]", "Sleeping Bag [for:: Spicy Doran]"
+	local mine = ns:AddItem("Mine @Durotar", MINE)
+	local theirs = ns:AddItem("Theirs @Durotar", THEIRS)
 	local shared = ns:AddItem("Shared @Durotar", "Errands")
 	local function listed(it)
 		for _, r in ipairs(ns:BuildRows("", "all")) do if r.item == it then return true end end
@@ -794,7 +810,7 @@ do
 		for _, r in ipairs(ns:BuildRows("", "all")) do if r.header == cat then return r end end
 	end
 	check("mine listed", listed(mine) and listed(shared))
-	check("theirs hidden", not listed(theirs) and not header("Sleeping Bag @Alt1"))
+	check("theirs hidden", not listed(theirs) and not header(THEIRS))
 	local due = {}
 	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
 	check("reminder for mine", due[mine] and due[shared])
@@ -803,27 +819,45 @@ do
 
 	SlashCmdList.SPICYSIDEQUESTS("others")
 	check("slash toggles others", db.settings.showOtherChars == true)
-	check("theirs shown on request", listed(theirs) and header("Sleeping Bag @Alt1").other)
-	check("mine not marked other", not header("Sleeping Bag @Kaelia").other)
+	check("theirs shown on request", listed(theirs) and header(THEIRS).other)
+	check("mine not marked other", not header(MINE).other)
+	-- (collapse the rest so both headers fit in the window)
+	local collapsed = db.settings.collapsed
+	db.settings.collapsed = {}
+	for _, c in ipairs(db.categories) do
+		if c ~= MINE and c ~= THEIRS then db.settings.collapsed[c] = true end
+	end
 	ns:Refresh()
+	local function headerRow(cat)
+		for _, fr in ipairs(frames) do
+			if fr.label and fr.header == cat and fr.shown then return fr end
+		end
+	end
+	local mineRow, theirsRow = headerRow(MINE), headerRow(THEIRS)
+	check("my header hides the field", mineRow and not mineRow.label.text:find("for::", 1, true) and mineRow.label.text:upper():find("SLEEPING BAG", 1, true))
+	check("their header says who it's for", theirsRow and theirsRow.label.text:find("(Spicy Doran)", 1, true))
+	db.settings.collapsed = collapsed
 	for _, it in ipairs(ns:DueReminders()) do due[it] = true end
 	check("still no reminder for theirs", not due[theirs])
 	SlashCmdList.SPICYSIDEQUESTS("others")
 	check("slash toggles back", db.settings.showOtherChars == false)
+	local n = #printed
+	SlashCmdList.SPICYSIDEQUESTS("me")
+	check("/ssq me names the character", printed[n + 1] and printed[n + 1]:find("Spicy Kaelia", 1, true))
 
 	-- another character's gold goal isn't ticked off by this character's gold
 	local oldMoney = GetMoney
 	GetMoney = function() return 1000 * 10000 end
-	local gold = ns:AddItem("Their mount", "Saving @Alt1", "gold 500")
-	local myGold = ns:AddItem("My mount", "Saving @Kaelia", "gold 500")
+	local gold = ns:AddItem("Their mount", "Saving [for:: Spicy Doran]", "gold 500")
+	local myGold = ns:AddItem("My mount", "Saving [for:: Spicy Kaelia]", "gold 500")
 	ns:CheckGoals()
 	check("their goal stays open", not gold.done)
 	check("my goal ticks off", myGold.done)
 	GetMoney = oldMoney
 
 	for _, it in ipairs({ mine, theirs, shared, gold, myGold }) do ns:DeleteItem(it.id) end
-	UnitName, GetRealmName = oldName, oldRealm
-	ns.ResetPlayerKeys()
+	UnitName, UnitNameUnmodified, GetUnitName = oldName, oldUnmod, oldGet
+	ns.ResetPlayerName()
 end
 
 print = _G.print

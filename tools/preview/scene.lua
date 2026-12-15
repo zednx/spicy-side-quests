@@ -177,13 +177,13 @@ add("Farm Runecloth", "Professions", { tags = { "farming" }, zone = "Eastern Pla
 add("Stormwind to Revered", "Reputation", { track = "rep 72 7" })
 add("Turn in Argent Dawn coins", "Reputation", { zone = "Light's Hope Chapel", x = 81.4, y = 59.7 })
 if name == "alts" then
-	-- categories tied to characters: the fake player is "Tester", so "@MyAlt" is greyed out (shown on request)
+	-- categories for one character: the fake player is "Tester", so "My Alt"'s is greyed out (shown on request)
 	SpicySideQuestsDB.settings.showOtherChars = true
 	SpicySideQuestsDB.settings.collapsed = { ["Gold & Gear"] = true, Professions = true }
-	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest @Tester")
-	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest @MyAlt")
-	add("Get the sleeping bag pattern", "Sleeping Bag Quest @Tester", { zone = "Ashenvale" })
-	add("Get the sleeping bag pattern", "Sleeping Bag Quest @MyAlt", { zone = "Ashenvale" })
+	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest [for:: Tester]")
+	table.insert(SpicySideQuestsDB.categories, "Sleeping Bag Quest [for:: My Alt]")
+	add("Get the sleeping bag pattern", "Sleeping Bag Quest [for:: Tester]", { zone = "Ashenvale" })
+	add("Get the sleeping bag pattern", "Sleeping Bag Quest [for:: My Alt]", { zone = "Ashenvale" })
 end
 
 for _, f in ipairs(ALLFRAMES) do

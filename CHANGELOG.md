@@ -3,8 +3,8 @@
 ## v0.6.0
 
 ### Addon
-- New: **side quests for one character**. Add `@` and a character's name to a category, like `## Sleeping Bag Quest @Kaelia` in your markdown file (or `Sleeping Bag Quest @Kaelia` in game), and only that character lists it, counts it, gets its zone reminders and ticks off its goals. Name several with `@Doran @Vessa`, or add the realm with `@Kaelia-ArgentDawn`. Categories without a name still show on every character. Thanks for the idea!
-- **Show other characters' quests** in `/ssq config` (or `/ssq others`) lists them anyway, in grey, still without reminders.
+- New: **side quests for one character**. Add `[for:: Character Name]` to a category, like `## Sleeping Bag Quest [for:: Spicy Kaelia]` in your markdown file (or in a category you type in game), and only that character lists it, counts it, gets its zone reminders and ticks off its goals. Use the whole name, family name included: it must match exactly, so characters that share a given name stay apart. Name several with commas. Categories without one still show on every character, and the window shows the category without the `[for:: ...]`. `/ssq me` shows the name a character goes by. Thanks for the idea!
+- **Show other characters' quests** in `/ssq config` (or `/ssq others`) lists them anyway, in grey with who they're for, still without reminders.
 - Category names can now be up to 120 characters (was 60), so there's room for a few names.
 
 ## Obsidian plugin 0.2.2
