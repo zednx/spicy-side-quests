@@ -10,6 +10,7 @@ Works entirely in-game. If you like keeping notes outside the game, **optional**
 
 - **Categories**: group side quests under headers like *Professions*, *Dungeons* or *Gold*. Click a header to collapse it.
 - **Tags**: add `#farming` or `#group` and filter the list by tag or text.
+- **Per character**: tag a heading or a single side quest with `[for:: Character Name]`, or right-click it and tick who it's for. Other characters don't see it or get its reminders, and a person button lets you peek at any alt's list.
 - **Tracked goals**: items (shift-click one to link it), gold, crafts (pick a recipe you know: its materials are listed with your counts), reputations, currencies and profession skill. The side quest shows the icon, the name in its rarity colour, your progress and a bar, and ticks itself off when you get there.
 - **Locations and waypoints**: attach your current position with one click, or type a zone and coordinates. Click the map icon to set a waypoint (uses **TomTom** if installed, otherwise the built-in map pin).
 - **Three themes**:
